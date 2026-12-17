@@ -8984,3 +8984,63 @@ data by then. The Linux build met the same two of `M_LT_Floors_BSP_Master`.
 those, and a compile writes the map anew. It runs at load only: 0.48 ms for the first 400 materials of DM-Deck's load on
 the Linux build. With it, 180 `obj refs` over 6 boots of the CTF-Lime case (three on each build), 20 over 2 boots of the
 DM-Deck one and 20 on the Linux build passed; its diagnostic build on Linux met no pointer that was no object.
+
+## The four outliers: one minus a scaled read, a clamp at its mean, a blend branch's mask, the terrain's light
+
+The sweep's four worst views after the three rules: ShangriLa V5 (yellow floor tiles), Sandstorm V1 (a black pool on a
+white floor), ShangriLa V4 (a white wall) and Suspense V6 (grass about twice its texture where UT3GL draws half).
+Work in progress: the rules are in, the proof is not complete (below).
+
+**One minus a scaled read.** The variation floors and walls (`M_LT_Floors_BSP_Organic05b_TileBreak_Yellow`,
+`M_NEC_Base_BSP_Master`, `M_Shader_Complex` and their kin) compute `Color x clamp(1 - k(v + 0.004), 0, 1) +
+clamp(k(v + 0.004), 0.5, 5)` of a variation mask v, k = `VariationMultiply` (100 by default). One minus k times a read
+was one minus the read, times k: the colour times about 100, saturated. It is now k times one minus the read, less one
+less 1/k (`OneMinus`; k the constants and live values at their defaults, `ScaleOf`).
+
+**A clamp at its mean.** The programs cannot clamp a colour's read. The shader reads an sRGB texture decoded: a
+texture's content notes its decoded mean beside its stored one (`FSimpleTextureContent::LinearMean`), and a clamp of a
+read scaled at least four times the bounds' span is the clamped value at that mean (`ReadShaderMean`) where it is a
+diffuse colour's down to zero, a colour's held above zero whose mean holds it at a bound, or any other whose mean lies a
+span past a bound (an emissive's shape, a factor and an opacity, which the programs clamp themselves, stay). Inside its
+bounds a modulation held above zero is one, as before. The read and its mask must have been seen (`ReadSeen`). Of a
+colour's two terms of constants and live values alone, one of constants that carries at least the other's light is
+their sum (the floors' clamp near one plus their colour times a quarter: the colour alone before). `T_ASC_Base_BSP_Plaster_S`
+(the variation mask) reads 0.077 red as stored and 0.0050 decoded over its full 1024 texels, so at k = 100 the clamps sit
+near their thresholds, not past them: at the stored mean the floors drew five times their texture. The smallest level
+the engine notes reads 0.0035 decoded: a clamp's mean there runs about a quarter low.
+
+**A blend branch's mask.** The blend programs read no mask in a branch; it was lost (`M_ASC_Walls_SM`'s brick red times
+12 drew as 12). A branch's mask whose texture was seen goes into its constants at its stored mean (`MaskAtMean`): 4.65.
+
+**The terrain's light.** A diag build (`diag/simplegl-terrain-light`, not to be merged) logged Suspense's terrain
+bindings: the base pass with the simple light-map texture (pass flags 3), lit, scales about 4.2; the light alone drew
+white at V6. The meshes' simple-part rule (`SimpleIsDark`) keeps those light maps simple: their simple part is not dark.
+Kept directional on a switch and summed as at the flat normal, V6 fell from 67.3 to 38.9, Suspense V2 and V3 and all six
+Avalanche views fell, Torlan, Dusk and Islander held. A terrain's light map now keeps its three directional textures in
+the simple tier and the terrain program sums them (`u_lit` 2): two texture reads more on terrain. Not yet benched.
+
+Census (retail / mods, final rules): 103 / 182 descriptions change; counters 0, 0 and 0. Engine against mirror: 870
+agree, none disagrees, 83 not in the census over the branch's first full round (one rule earlier); 370 agree, none
+disagrees over the final build's runs so far. The census now names a parameter's default texture imported from another
+package as that package knows it, so the variation masks are seen.
+
+Sweep, the branch's first full round (one rule earlier: a modulation held above zero inside its bounds took its clamped
+mean, not one), against main's captures: black 0.251% -> 0.233%, distance 19.190 -> 16.036; without the three moving
+views 0.190% -> 0.164% and 18.907 -> 15.652; 32 views closer by more than 0.25. The outliers: ShangriLa V5 101.6 ->
+42.6, V4 78.1 -> 42.4, Sandstorm V1 97.2 -> 72.1, Suspense V6 67.3 -> 38.9. Farther by more than 0.1: Torlan V4 +1.64,
+Tokyo V3 +0.35 (its dust sprites, random), Dusk V5 +0.27, Arsenal V1 +0.23, Islander V6 +0.19, Necropolis V2 +0.18,
+Arsenal V3 +0.11. Torlan's bridge concrete and Dusk's and Arsenal's floors were modulations inside their bounds at a
+mean a quarter low; the final rule draws them as one again. Necropolis V2 is `M_NEC_Walls_SM_TURK182` at its clamp's low
+bound 0.7 in both rounds: its region's mean is UT3GL's (29, 25, 15 against 29, 26, 16; main 35, 30, 19), its contrast
+is not. The final build's round stopped at the publish: Necropolis as the first round, Sandstorm V1 72.8; Kargo's
+ground views (looking down at the sweep's six spots) as the live build's, where the first round drew them darker and
+nearer UT3GL (D4 15.9 -> 12.6): Kargo's ground is a modulation inside its bounds.
+
+Decided surfaces so far: A4 36.50 -> 36.16 (the held weapon), O1 and O3 move only in the held weapon and the orb, S5's
+waterfalls and river sheet as before with its foreground terrain darker (34.6 -> 25.8, nearer UT3GL), S6 12.67 ->
+12.72; Tokyo V5 37.43 -> 37.41. Arsenal's G4 and G6 (damage and death flashes) differ from run to run in the hit
+taken.
+
+Open: the final build's full sweep, the sheet (`look/overview-outliers.png`), the fixed-view bench of the terrain's two
+reads (A main, B branch), and Sandstorm V1's floor, an instance (`MI_NEC_Base_BSP_Tiles_Red`) whose `VariationMultiply`
+5.7 and `VariationPower` 0.48 the description, made at the material's defaults, does not see.
