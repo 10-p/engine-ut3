@@ -8887,3 +8887,54 @@ permutations logged under their base's name and set against the base: `M_HU_Floo
 `M_UN_Liquid_BSP_DistortionRiver_Optimized` and `..._OptimizedLIT` (the bases read the scene through their distortion;
 `M_UN_Liquid_BSP_DistortionRiver_Suspense` and `..._OptimizedLIT_INST` switch it off and are drawn as they are, as
 the census describes them).
+
+## Three rules: a cube's +Z face, a normal map's alpha, translucency in fog volumes
+
+The picks from the decision sheet: the Necris characters' armour, Arsenal's waterfall splash and
+WAR-Confrontation's river seen from above.
+
+**The Necris armour.** UT3GL's armour is navy where ours was a light blue-grey. Lighting is not the difference: the
+lerp to the reflection branch sits inside the lit diffuse in both. The composed characters' material is
+`MI_CH_All_Necris_Base`'s permutation, whose `Char_HasReflection` is off: its cube is read by the reflection vector
+as the material computes it, in tangent space, which leaves the surface along its normal, where the cube's +Z face
+lies (`M_CH_Necris_EnvMap`'s +Z face averages 0.14, 0.18, 0.22; its six faces 0.22, 0.25, 0.25). A blend's cube
+branch read so now takes its +Z face's mean (`CubeFaceMean`); read by a transformed vector (the parts' own instances,
+`Char_HasReflection` on) it keeps the six faces'.
+
+**The splash.** `M_Water_Splash03` takes its opacity from `T_Water_Splash_Normal`'s alpha, a mask kept beside the
+normal; the normal-map veto removed the read, leaving half the vertex alpha: large square sprites. A normal map's
+alpha channel is no normal and is now read as one channel (`IsNormalMap`, `ReadsNormalMap`, the mirror's `classify`).
+
+**The river.** WAR-Confrontation's water planes lie in three constant-density fog volumes. A translucent draw there
+has a base-pass vertex shader that integrates the volume's density (`ApproxFogColor`, `FirstDensityFunctionParameters`,
+`FogVolumeBoxMin`/`Max`); the binding took those constants for another vertex factory, and no program drew it
+("no program ... on streams 2f79": the plane's simple vertex light map). Those constants are now known: the draw takes
+the mobile programs on its own streams, without the volume's fog, as the height fog's own pass is left out. No new
+program variant; on Confrontation's views 12 more draws a frame take the mobile programs.
+
+Census (retail / mods): 64 / 64 descriptions change; the counters stay 0, 0 and 0; normal-map vetoes 50 -> 21 and
+103 -> 77. The +Z face: the Necris base and its BioDeath instance and eight male part instances (helmets, add-ons,
+shoulder pads) with the switch off, the cave rock floors and walls (B branch 0.41, 0.38, 0.25 -> 1.05, 0.85, 0.56), the Urn, the HU corner supports, Malcolm;
+in the mods Tokyo Trainwreck's station props (0.58 -> 0.54) and the ivy and rock (about 2.5 times brighter). The
+alpha: the water splashes (8 retail, 11 mods), the foliage's leaves and branches and the curtains (their opacity
+read, was unknown), blend masks of snow, grass and rock (was unknown). The fog volumes are placement, not material:
+the mirror cannot count them. In the sweep's 16 maps and Confrontation, 15 materials logged "no program" with only
+the fog volume's constants and now draw (the river, light beams, camera flares, the power nodes' effects, the
+teleporter swirl, waterfalls; on Sandstorm the sand walls, lightning, the Scavenger's shield link, the willow wisps,
+the health and weapon bases' glows); 6 others stay without a program (terrain decals with the terrain's vertex
+factory, characters' skinned base passes with a `LightDirection`).
+
+A/B at 1280x720 against UT3GL and main (f8a9cf39), bots frozen in view with `PlayersOnly` (each run's bot stands
+elsewhere): Akasha's armour, red team and blue, from silver-white to a navy grey, near UT3GL's navy. C1, the river
+from above: its sheet now draws (the decided grey water sheet at half opacity; UT3GL's water blue), distance 28.5 ->
+27.8; C3, outside the fog volumes, the same. The splash: its sprites take their soft mask (no straight cuts in the side
+view, 22.8 -> 22.6); the bright cloud over it is `M_Water_Drip_2`, which this rule does not touch (A5 65.3 -> 66.9).
+Tokyo Trainwreck V3 is farther (7.8 -> 9.7): the mod uses `M_Water_Splash03` as dust, and its sprites now show a haze
+UT3GL keeps fainter (UT3GL's opacity is three reads of that alpha, mean 0.15; the programs draw two, the third left
+out at most opaque). Tokyo V1 is closer (56.6 -> 54.9: the station props' reflection, +Z face).
+
+Sweep (86 views, against main's captures): black 0.230% -> 0.211%, distance 19.310 -> 19.178; without three views whose
+scene moves (DM-Arsenal V4 and DM-Sanctuary V1's movers, Tokyo V5's newspaper), 0.190% -> 0.190% and 18.942 -> 18.924.
+Beyond 0.1: Tokyo V1 -2.53, Tokyo V3 +0.92. The decided surfaces are as they were: A4 36.45 -> 36.54 and S5, S6, O1,
+O3 move only in the held weapon (S5 36.40 -> 36.30, S6 13.71 -> 13.99) and the orb's animation; Tokyo V5's last panel
+black on 2.05% as before; the weapons lit by their light environment.
