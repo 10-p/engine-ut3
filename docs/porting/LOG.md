@@ -8984,3 +8984,23 @@ data by then. The Linux build met the same two of `M_LT_Floors_BSP_Master`.
 those, and a compile writes the map anew. It runs at load only: 0.48 ms for the first 400 materials of DM-Deck's load on
 the Linux build. With it, 180 `obj refs` over 6 boots of the CTF-Lime case (three on each build), 20 over 2 boots of the
 DM-Deck one and 20 on the Linux build passed; its diagnostic build on Linux met no pointer that was no object.
+
+## A cinematic after the page's loading movie: its text, and the game's sound under a movie
+
+Reported in the page: a new campaign's intro played with "Mission Selection" over it and the mission selection's music
+under it; when the page lost the focus the movie's own sound stopped and the music went on.
+
+- The text. `UTGameViewportClient.DrawTransition` adds the loading screen's overlays to the movie player in the frame
+  `LoadMap` draws before `PlayLoadMapMovie`, and the stop of an engine movie empties them (`StopCurrentAndPlayNext`).
+  Retail's player does the same: the demo's `UT3Demo.exe` (11 October 2007, the only Epic binary of the game here)
+  empties the overlays' array (44-byte entries at the player's 0xAC) in that function, at 0x490CB7. The page's
+  loading movie ended in `GameThreadStopMovie`'s page branch, which left them, so the next movie the engine played
+  itself drew the last load's text over every frame: the campaign's cinematics, which the mission selection map plays
+  right after its load (`AUTMissionGRI::PlayBinkMovie` stops the page's movie and starts the cinematic), and any
+  `MOVIETEST`. Only the first such movie: its own stop empties them. A load whose movie the page did not have yet
+  kept them the same way. Both now drop them, and the player names the text it draws over a movie of its own when
+  the movie starts (`Movie: <name> has the text "...", "..." over it`).
+- Checked in the page (headless Chromium on the GPU, a new campaign opened from the menu): before, the intro's frames
+  1.5 to 9 s in had "Mission Selection" over the movie; after, six frames 1.5 s apart show the movie alone and the
+  player names no text over it. The page's loading movie still has the load's text through the load, and the text
+  goes with it (`load-movie`).

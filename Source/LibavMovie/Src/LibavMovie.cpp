@@ -1010,10 +1010,15 @@ public:
 	{
 		if( bPageMovie )
 		{
-			// the page hides its movie at the next frame, once this one of the game's has reached the screen
+			// the page hides its movie at the next frame, once this one of the game's has reached the screen; its text
+			// ends with it, as an engine movie's (StopCurrentAndPlayNext)
 			bPageMovie = FALSE;
 			bPageStopPending = TRUE;
 			debugf( NAME_Log, TEXT("Movie: %s ends; the game draws again"), *GameThreadMovieName );
+			ENQUEUE_UNIQUE_RENDER_COMMAND_ONEPARAMETER( LibavPageMovieEnds, FFullScreenMovieLibav*, Player, this,
+			{
+				Player->Overlays.Empty();
+			});
 			FViewport::SetGameRenderingEnabled( TRUE );
 			MovieFinishEvent->Trigger();
 			return;
@@ -1089,7 +1094,9 @@ public:
 		const FString Path = LocateMovie( Name );
 		if( Path.Len() == 0 || !GLibavPageMovies.Play( *Path ) )
 		{
+			// (the loading screen's text was added for this movie: no later movie shows it)
 			debugf( NAME_Log, TEXT("Movie: the page has no %s to show; the map loads without it"), *Name );
+			GameThreadRemoveAllOverlays();
 			return FALSE;
 		}
 		// as GameThreadPrepare, the game draws nothing while the movie shows, unless the renderer has it draw on under
@@ -1234,6 +1241,17 @@ private:
 
 	static FString LocateMovie( const FString& Name ) { return LibavLocateMovie( Name ); }
 
+	/** The overlays' texts, quoted, for the log. */
+	FString OverlayTexts() const
+	{
+		FString Texts;
+		for( INT i = 0; i < Overlays.Num(); i++ )
+		{
+			Texts += FString::Printf( TEXT("%s\"%s\""), Texts.Len() ? TEXT(", ") : TEXT(""), *Overlays(i).Text );
+		}
+		return Texts;
+	}
+
 	/** In a page: the page fetches the loading movies now, so that a map's load finds its movie on the device. */
 	void PreparePageMovies()
 	{
@@ -1306,6 +1324,10 @@ private:
 		Movie->SetMuted( bMuted );
 		MovieName = Params.Name;
 		bSkippable = Params.bSkippable;
+		if( Overlays.Num() )
+		{
+			debugf( NAME_Log, TEXT("Movie: %s has the text %s over it"), *MovieName, *OverlayTexts() );
+		}
 		LoadSubtitles( Params.Path );
 		UploadedRevision = -1;
 		bRedraw = TRUE;
@@ -1751,11 +1773,7 @@ private:
 		{
 			GLibavPageMovies.Overlay( &Picture.RGBA(0), Picture.Width, Picture.Height, Picture.X, Picture.Y, Picture.FrameWidth, Picture.FrameHeight );
 		}
-		FString Texts;
-		for( INT i = 0; i < Overlays.Num(); i++ )
-		{
-			Texts += FString::Printf( TEXT("%s\"%s\""), Texts.Len() ? TEXT(", ") : TEXT(""), *Overlays(i).Text );
-		}
+		const FString Texts = OverlayTexts();
 		debugf( NAME_Log, TEXT("Movie: over it %s, %ix%i at %i,%i of %ix%i, in %.1f ms"), Texts.Len() ? *Texts : TEXT("nothing"),
 			Picture.Width, Picture.Height, Picture.X, Picture.Y, Picture.FrameWidth, Picture.FrameHeight, (appSeconds() - StartTime) * 1000.0 );
 	}
