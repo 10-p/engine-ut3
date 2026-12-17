@@ -1199,6 +1199,9 @@ def program_features(m, r, o):
     f = set(); tags = set(); c = r['colour']; blend = r['blend']
     base = None; base_term = c; is_blend = False
     rule_c = o.rules.get('colour')
+    # (a blend in the description, whatever a mesh program draws of it: the look class is the description's)
+    described_blend = rule_c in ('blend', 'team-mask') or \
+        (rule_c in ('texture', 'channel', 'tint-only', 'cube-reflect') and c.mask is not None and c.tex is not None)
     if rule_c == 'blend':
         a, b, (kind, fac) = c.blend
         if kind == 'vertex':
@@ -1223,9 +1226,11 @@ def program_features(m, r, o):
             is_blend = True; f |= {'Blend', 'BlendByTexture'} | ({'FactorOnUV1'} if mask.uv[0] == 1 else set())
     if base is not None and (base.channel != RGB or base.oneminus or base.offset): f.add('BaseSelect')
     if base is not None and base.uv[1:3] != (1.0, 1.0): f.add('TexTransform')
-    if not is_blend and (base is None or not tint_is_one(base_term, blend == 'BLEND_Additive')): f.add('UniformColor'); tags.add('tinted')
-    if base is not None and not is_blend and (base.channel != RGB or base.oneminus or base.offset): tags.add('tinted')
-    if is_blend: tags.add('blend')
+    if not is_blend and (base is None or not tint_is_one(base_term, blend == 'BLEND_Additive')):
+        f.add('UniformColor')
+        if not described_blend: tags.add('tinted')
+    if base is not None and not described_blend and (base.channel != RGB or base.oneminus or base.offset): tags.add('tinted')
+    if described_blend: tags.add('blend')
     if rule_c == 'cube-reflect': tags.add('env map')
     # (the cube drawn in the reflection, but by a material that reads the scene behind it)
     if rule_c == 'cube-reflect' and not r['scene'] and blend != 'BLEND_Translucent' and getattr(c.cube, 'reflection', False): f.add('EnvironmentCube')

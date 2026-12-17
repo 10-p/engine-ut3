@@ -8850,3 +8850,22 @@ DOM_MTContent's. The counters stay 0, 0 and 0 over them (normal-map vetoes 48 ->
 `-simplelog` over this round's 20 runs (the sweep's 16 maps, Arsenal twice, Onyx Coast, Suspense: 958 descriptions of
 942 materials, an instance's permutation logged under its base's name) the agreement is as before: 874 agree, one
 disagrees on the look (the translocator's trail), 83 are not in the census.
+
+## The census's look class of a blend a mesh program draws as one term
+
+Against the engine's `-simplelog` the census disagreed on one material's look: the translocator's trail
+(`M_Trans_Trail`), a blend by the vertex colour's alpha, "translucent+vertex colour+blend" in the engine and
+"translucent+vertex colour" in the census. `GetSimpleLookClass` takes the look from the description, where any blend
+has its factor (a blend by the vertex colour, by a read on coordinates past the second set, a colour times a mask);
+the census took it from what a mesh program draws, which for those is one term. It now takes the blend from the
+description, as the engine does; a blend is never "tinted". The mesh programs' features are as they were.
+
+Census: the look class of 10 retail descriptions changes and of 79 of the mods' (vertex-painted terrain, rock and
+wall blends, LC's foliage, ground and wall instances, the beams of the sniper rifle and the Hellbender); no rule, term
+or counter changes. Against `-simplelog` over this round's 20 runs (958 descriptions of 942 materials): 875 agree,
+none disagrees, 83 are not in the census. The three other lines that had looked like disagreements were instances'
+permutations logged under their base's name and set against the base: `M_HU_Floors_BSP_Asphalt01` (the base plain,
+`M_HU_Floors_BSP_Asphalt01_Color01`'s permutation tinted by its colour parameter) and Suspense's
+`M_UN_Liquid_BSP_DistortionRiver_Optimized` and `..._OptimizedLIT` (the bases read the scene through their distortion;
+`M_UN_Liquid_BSP_DistortionRiver_Suspense` and `..._OptimizedLIT_INST` switch it off and are drawn as they are, as
+the census describes them).
