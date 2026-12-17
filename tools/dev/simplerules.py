@@ -1021,8 +1021,17 @@ def simplify(t, role):
     a, b = collapse(a, role), collapse(b, role)
     s = t.copy(); s.blend = (a, b, (kind, f))
     if not drawable_factor(kind, f) or (a.tex is None and b.tex is None) or same_look(a, b): return pick_branch(s, role)
-    s.blend = (cube_at_mean(a), cube_at_mean(b), (kind, f))
+    s.blend = (mask_at_mean(cube_at_mean(a)), mask_at_mean(cube_at_mean(b)), (kind, f))
     return s
+
+def mask_at_mean(t):
+    """MaskAtMean: a blend's branch times a mask: the blend programs read none, so the mask at its mean in the
+    branch's constants."""
+    if t is None or t.blend or t.mask is None: return t
+    t = t.copy(); mean = read_mean(t.mask)
+    t.const = [c * mean for c in t.const[:3]] + t.const[3:]
+    t.dropped.append('x mask ' + repr(t.mask) + ' at its mean'); t.mask = None
+    return t
 
 def same_look(a, b):
     """Two plain terms that draw alike: the same reads, tints and flags (a blend of them is either)."""

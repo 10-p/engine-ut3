@@ -1895,6 +1895,21 @@ public:
 		Out[0] = Out[1] = Out[2] = Read.Channel == SCH_Rgb ? 0.5f : ReadMean( Read );
 	}
 
+	/** A blend's branch times a mask: the blend programs read none, so the mask at its mean in the branch's constants. */
+	static FTerm MaskAtMean( const FTerm& In )
+	{
+		if( In.bNone || In.IsBlend() || !In.Mask.Sample )
+		{
+			return In;
+		}
+		FTerm T = In;
+		const FLOAT Mean = ReadMean( T.Mask );
+		for( INT C=0; C<3; C++ ) { T.Const[C] *= Mean; }
+		T.Drop( FString(TEXT("x mask ")) + DescribeRead(T.Mask) + TEXT(" at its mean") );
+		appMemzero( &T.Mask, sizeof(T.Mask) );
+		return T;
+	}
+
 	/*-------------------------------------------------------------------------
 		Texture classifiers: vetoes on what a texture may be shown as.
 	-------------------------------------------------------------------------*/
@@ -2194,8 +2209,8 @@ public:
 		{
 			return PickBranch( T, Role );
 		}
-		T.BlendA = Keep( CubeAtMean(A) );
-		T.BlendB = Keep( CubeAtMean(B) );
+		T.BlendA = Keep( MaskAtMean(CubeAtMean(A)) );
+		T.BlendB = Keep( MaskAtMean(CubeAtMean(B)) );
 		return T;
 	}
 
