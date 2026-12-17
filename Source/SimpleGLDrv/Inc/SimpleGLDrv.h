@@ -89,6 +89,8 @@ struct FOpenGLSimpleBinding
 	SWORD	BoneMatrices, NumBoneRegisters;
 	/** The unit the white texture goes on, for a colour or a second term without a texture (-1: none). */
 	SWORD	WhiteUnit;
+	/** The unit the material's own base texture goes on, one its base pass reads nowhere (-1: none). */
+	SWORD	OwnBaseUnit;
 	FSimpleMaterialReads Reads;
 	/** The shader lacks the base texture: the material's mean colour (FSimpleMaterialInfo::MeanColour), flat. */
 	UBOOL	bFlat;
@@ -240,6 +242,7 @@ public:
 	void PrepareSimpleMaterial(FOpenGLSimpleProgram* Program,const FOpenGLSimpleBinding& Binding,UBOOL bNewBinding);
 	void PrepareNamedMaterial(FSimpleNamedProgram* Program,const FSimpleNamedBinding& Binding,UBOOL bNewBinding);
 	void BindSimpleWhite(INT Unit);
+	void BindSimpleOwnBase(INT Unit);
 	FOpenGLSimpleProgram* FindOrBuildSimpleProgram(DWORD Features);
 
 	/** The hand-written programs, by their index in the table of sources and their variant, and what bound shader states resolve to. */

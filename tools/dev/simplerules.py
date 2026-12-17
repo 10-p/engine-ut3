@@ -128,6 +128,12 @@ class Material:
         if not kinds: return None
         return 'live' if 'live' in kinds else 'const'
 
+    def specular_power(self):
+        """The specular power as compiled: a uniform input's value (a parameter's default), else Epic's 15."""
+        e, _ = self.follow(self.p.get('SpecularPower'))
+        if e and self.uniform(e): return max(self.evaluate(e)[0], 0.0001)
+        return 15.0
+
     def width(self, idx, depth=0):
         """How many components a uniform subtree has (the compiler's type)."""
         if idx <= 0 or depth > 40: return 1
@@ -550,6 +556,9 @@ def read_mean(t):
     v = 0.5
     if mean and t.channel < 3: v = mean[t.channel]
     elif mean and t.channel == LUM: v = mean[0] * 0.3 + mean[1] * 0.59 + mean[2] * 0.11
+    elif t.channel == 3:
+        c = texture_content(_WORLD, t.texture) if _WORLD else None
+        if c and not c[1]: v = c[2]
     return (1.0 - v if t.oneminus else v) + t.offset
 
 def offset_sum(k, c):
@@ -663,22 +672,33 @@ def _dxt_colours(b, four):
     if c0 > c1 or four: return [a, z, [(2 * x + y) / 3.0 for x, y in zip(a, z)], [(x + 2 * y) / 3.0 for x, y in zip(a, z)]]
     return [a, z, [(x + y) / 2.0 for x, y in zip(a, z)], [0.0, 0.0, 0.0]]
 
+def _dxt_alphas(fmt, a):
+    """A DXT block's 16 alphas: DXT3's four bits a texel, DXT5's two ends and three-bit indices, DXT1 opaque."""
+    if fmt == 'PF_DXT3': return [((a[t // 2] >> ((t & 1) * 4)) & 15) / 15.0 for t in range(16)]
+    if fmt != 'PF_DXT5': return [1.0] * 16
+    e0, e1 = a[0] / 255.0, a[1] / 255.0
+    ends = [e0, e1] + [((7 - i) * e0 + i * e1) / 7.0 if a[0] > a[1] else ((5 - i) * e0 + i * e1) / 5.0 if i < 5 else (0.0 if i == 5 else 1.0) for i in range(1, 7)]
+    bits = int.from_bytes(bytes(a[2:8]), 'little')
+    return [ends[(bits >> (3 * t)) & 7] for t in range(16)]
+
 def _texels(fmt, w, h, d):
+    """(colours, alphas) of a level."""
     if fmt in ('PF_DXT1', 'PF_DXT3', 'PF_DXT5'):
         bb = 8 if fmt == 'PF_DXT1' else 16
-        out = []
+        out = []; alphas = []
         for k in range(max(1, (w + 3) // 4) * max(1, (h + 3) // 4)):
             col = d[k * bb + bb - 8:k * bb + bb]
             if len(col) < 8: return None
             cs = _dxt_colours(col, fmt != 'PF_DXT1'); idx, = struct.unpack_from('<I', col, 4)
             out += [cs[(idx >> (2 * t)) & 3] for t in range(16)]
-        return out
-    if fmt == 'PF_A8R8G8B8': return [[d[4 * i + 2] / 255.0, d[4 * i + 1] / 255.0, d[4 * i] / 255.0] for i in range(w * h)]
-    if fmt == 'PF_G8': return [[d[i] / 255.0] * 3 for i in range(w * h)]
+            alphas += _dxt_alphas(fmt, d[k * bb:k * bb + 8])
+        return out, alphas
+    if fmt == 'PF_A8R8G8B8': return [[d[4 * i + 2] / 255.0, d[4 * i + 1] / 255.0, d[4 * i] / 255.0] for i in range(w * h)], [d[4 * i + 3] / 255.0 for i in range(w * h)]
+    if fmt == 'PF_G8': return [[d[i] / 255.0] * 3 for i in range(w * h)], [1.0] * (w * h)
     return None
 
 def texture_content(world, name):
-    """(mean [3], normal-like) of a 2D texture, as NoteSimpleTextureContent notes it; None when not seen."""
+    """(mean [3], normal-like, alpha mean) of a 2D texture, as NoteSimpleTextureContent notes it; None when not seen."""
     info = world.texture(name)
     if not info or info.get('cube') or 'at' not in info: return None
     if 'content' in info: return info['content']
@@ -700,12 +720,14 @@ def texture_content(world, name):
         for _ in range(r.i()):
             data = bulk(); sx, sy = r.i(), r.i()
             if data and sx <= 16 and sy <= 16:
-                px = _texels(info['fmt'], sx, sy, data)
-                if not px: break
+                got = _texels(info['fmt'], sx, sy, data)
+                if not got: break
+                px, alphas = got
                 n = len(px)
                 unit = sum(1 for c in px if abs(math.sqrt(sum((x * 2 - 1) ** 2 for x in c)) - 1.0) < 0.2)
                 mean = [sum(c[k] for c in px) / n for k in range(3)]
-                info['content'] = (mean, unit >= n * 9 // 10 and mean[2] > 0.75 and abs(mean[0] - 0.5) < 0.15 and abs(mean[1] - 0.5) < 0.15)
+                info['content'] = (mean, unit >= n * 9 // 10 and mean[2] > 0.75 and abs(mean[0] - 0.5) < 0.15 and abs(mean[1] - 0.5) < 0.15,
+                                   sum(alphas) / n)
                 break
     except Exception:
         info['content'] = None
@@ -995,18 +1017,42 @@ def reduce_material(m):
     distortion = m.reduce(p.get('Distortion'), 'distortion') if blend not in ('BLEND_Opaque', 'BLEND_Masked') else None
     for t in (diffuse, emissive, opacity): collect_keys(m, t)
     from_emissive = diffuse is None or diffuse.zero
+    # (a lit material without a diffuse colour, its emissive at most a channel's glow: its specular term as the colour, a
+    # mask at its mean, times the mean of a Phong lobe of its power over every light direction, 1 / (2 (power + 1)))
+    specular_colour = False
+    if from_emissive and not unlit:
+        specular = m.reduce(p.get('SpecularColor'), 'diffuse')
+        if specular_base(specular) and glow_only(emissive):
+            k = 1.0 / (2.0 * (m.specular_power() + 1.0))
+            mask = read_mean(specular.mask) if specular.mask is not None else 1.0
+            diffuse = specular.copy()
+            if specular.mask is not None: diffuse.mask = None; diffuse.dropped.append(f'mask {specular.mask!r} at its mean')
+            diffuse.const = [c * mask * k for c in specular.const[:3]] + specular.const[3:]
+            collect_keys(m, diffuse); from_emissive = False; specular_colour = True
     colour, emissive = (emissive, None) if from_emissive else (diffuse, emissive)
     scene = reads_scene(colour) or reads_scene(emissive) or reads_scene(opacity) or (distortion is not None and not distortion.zero)
     colour_role = 'emissive' if from_emissive else 'diffuse'
     drawn = veto(m, simplify(colour, colour_role))
     # (a colour that is one texture's term, and a team colour its reduction left out of a sum or a blend's term)
     team = None
+    shown_emissive = veto(m, collapse(emissive, 'emissive')) if emissive is not None else None
     if drawn is not None and drawn.blend is None and drawn.tex is not None and drawn.mask is None:
-        team = m.find_team(p.get('EmissiveColor') if from_emissive else p.get('DiffuseColor'), colour_role, drawn)
+        # (the specular as the colour: a team colour among the emissive's glows, beside the glow the emissive keeps)
+        if specular_colour: team = m.find_team(p.get('EmissiveColor'), 'emissive', shown_emissive or zero_term())
+        else: team = m.find_team(p.get('EmissiveColor') if from_emissive else p.get('DiffuseColor'), colour_role, drawn)
     return dict(unlit=unlit, blend=blend, scene=scene, raw_colour=colour, normal=normal, distortion=distortion,
-                colour=drawn, team=team,
-                emissive=veto(m, collapse(emissive, 'emissive')) if emissive is not None else None,
+                colour=drawn, team=team, specular_colour=specular_colour,
+                emissive=shown_emissive,
                 opacity=veto(m, collapse(opacity, 'alpha')) if opacity is not None else None)
+
+def specular_base(t):
+    """A specular colour that can stand for a missing diffuse one: a texture's term, nothing that follows the view."""
+    return t is not None and not t.zero and t.tex is not None and t.blend is None and t.cube is None \
+        and not (t.scene or t.geometry or t.fresnel or t.viewdep or t.unknown or t.depthfade)
+
+def glow_only(t):
+    """An emissive that colours no more than a texture's channel lays out: none, or one channel (R, G, B or A)."""
+    return t is None or t.zero or (t.tex is not None and t.tex.channel < 4 and t.blend is None and t.cube is None)
 
 def shown(t):
     """The textures a term shows as colour."""

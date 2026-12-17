@@ -133,6 +133,8 @@ struct FSimpleMaterialInfo
 
 	/** The colour: Base times BaseTint; with a blend factor, mixed with Second times SecondTint by it. */
 	FSimpleTextureRead Base;
+	/** Base's texture where the material's base pass reads none (the specular as the colour): the driver binds it itself. */
+	class UTexture* OwnBase;
 	FSimpleTint BaseTint;
 	BYTE	BlendFactor;
 	FSimpleTextureRead Second;

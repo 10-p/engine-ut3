@@ -27,6 +27,7 @@ UBOOL GSimplePostGradeDraw = FALSE;
 struct FSimpleTextureContent
 {
 	FLOAT	Mean[3];
+	FLOAT	AlphaMean;
 	/** Nearly every texel is a unit vector around (0.5, 0.5, 1): a normal map, whatever its settings say. */
 	UBOOL	bNormalLike;
 };
@@ -67,7 +68,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 	}
 	const INT SizeX = Texture->Mips(MipIndex).SizeX, SizeY = Texture->Mips(MipIndex).SizeY;
 	const BYTE* Bytes = (const BYTE*)Data;
-	DOUBLE Sum[3] = { 0, 0, 0 };
+	DOUBLE Sum[3] = { 0, 0, 0 }, AlphaSum = 0;
 	INT Count = 0, UnitCount = 0;
 	const UBOOL bDxt = Texture->Format == PF_DXT1 || Texture->Format == PF_DXT3 || Texture->Format == PF_DXT5;
 	if( bDxt )
@@ -80,10 +81,21 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 			FLOAT Colours[4][3];
 			DecodeDxtColours( At, Colours, Texture->Format != PF_DXT1 );
 			const DWORD Indices = At[4] | (At[5] << 8) | (At[6] << 16) | (At[7] << 24);
+			// (the alpha block: DXT3's four bits a texel, DXT5's two ends and three-bit indices; DXT1's taken as opaque)
+			const BYTE* A = Bytes + Block * BlockBytes;
+			FLOAT Ends[8] = { 0 };
+			if( Texture->Format == PF_DXT5 )
+			{
+				Ends[0] = A[0] / 255.0f; Ends[1] = A[1] / 255.0f;
+				for( INT Step=1; Step<7; Step++ ) { Ends[1 + Step] = A[0] > A[1] ? ((7 - Step) * Ends[0] + Step * Ends[1]) / 7.0f : Step < 5 ? ((5 - Step) * Ends[0] + Step * Ends[1]) / 5.0f : Step == 5 ? 0.0f : 1.0f; }
+			}
+			QWORD AlphaBits = 0;
+			for( INT Byte=0; Byte<6; Byte++ ) { AlphaBits |= (QWORD)A[2 + Byte] << (8 * Byte); }
 			for( INT Texel=0; Texel<16; Texel++ )
 			{
 				const FLOAT* C = Colours[(Indices >> (Texel * 2)) & 3];
 				Sum[0] += C[0]; Sum[1] += C[1]; Sum[2] += C[2];
+				AlphaSum += Texture->Format == PF_DXT5 ? Ends[(AlphaBits >> (Texel * 3)) & 7] : Texture->Format == PF_DXT3 ? ((A[Texel / 2] >> ((Texel & 1) * 4)) & 15) / 15.0f : 1.0f;
 				const FLOAT X = C[0] * 2 - 1, Y = C[1] * 2 - 1, Z = C[2] * 2 - 1;
 				UnitCount += Abs(appSqrt(X * X + Y * Y + Z * Z) - 1.0f) < 0.2f ? 1 : 0;
 				Count++;
@@ -99,6 +111,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 			// (A8R8G8B8 is stored blue first)
 			const FLOAT C[3] = { T[TexelBytes == 4 ? 2 : 0] / 255.0f, T[TexelBytes == 4 ? 1 : 0] / 255.0f, T[0] / 255.0f };
 			Sum[0] += C[0]; Sum[1] += C[1]; Sum[2] += C[2];
+			AlphaSum += TexelBytes == 4 ? T[3] / 255.0f : 1.0f;
 			const FLOAT X = C[0] * 2 - 1, Y = C[1] * 2 - 1, Z = C[2] * 2 - 1;
 			UnitCount += Abs(appSqrt(X * X + Y * Y + Z * Z) - 1.0f) < 0.2f ? 1 : 0;
 			Count++;
@@ -113,6 +126,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 	{
 		Content.Mean[Channel] = (FLOAT)(Sum[Channel] / Count);
 	}
+	Content.AlphaMean = (FLOAT)(AlphaSum / Count);
 	Content.bNormalLike = UnitCount >= Count * 9 / 10 && Content.Mean[2] > 0.75f
 		&& Abs(Content.Mean[0] - 0.5f) < 0.15f && Abs(Content.Mean[1] - 0.5f) < 0.15f;
 	GSimpleTextureContents.Set( Texture, Content );
@@ -161,6 +175,19 @@ static UBOOL TextureMean( UTexture* Texture, FLOAT Out[3] )
 	}
 	for( INT C=0; C<3 && Count; C++ ) { Out[C] /= Count; }
 	return Count > 0;
+}
+
+/** A 2D texture's mean alpha as seen when it was made; FALSE when it was not seen. */
+static UBOOL TextureAlphaMean( UTexture* Texture, FLOAT& Out )
+{
+	UTexture2D* Texture2D = Cast<UTexture2D>(Texture);
+	const FSimpleTextureContent* Content = Texture2D ? GSimpleTextureContents.Find(Texture2D) : NULL;
+	if( !Content || Content->bNormalLike )
+	{
+		return FALSE;
+	}
+	Out = Content->AlphaMean;
+	return TRUE;
 }
 
 /** A uniform subtree the compiler made a register of, and the component the term takes of it. */
@@ -1402,6 +1429,32 @@ public:
 			&& !T.bDepthFade && !T.bFresnel && !T.bGeometry && Abs(T.Const[0] - 1.0f) < 1e-4f && Abs(T.Const[1] - 1.0f) < 1e-4f && Abs(T.Const[2] - 1.0f) < 1e-4f;
 	}
 
+	/** A specular colour that can stand for a missing diffuse one: a texture's term, nothing that follows the view. */
+	static UBOOL IsSpecularBase( const FTerm& T )
+	{
+		return !T.bNone && !T.bZero && T.Tex.Sample && !T.IsBlend() && !T.Cube.Sample && !T.bScene && !T.bGeometry && !T.bFresnel
+			&& !T.bViewDependent && !T.bUnknown && !T.bDepthFade;
+	}
+
+	/** An emissive that colours no more than a texture's channel lays out: none, or one channel (R, G, B or A). */
+	static UBOOL IsGlowOnly( const FTerm& E )
+	{
+		return E.bNone || E.bZero || (E.Tex.Sample && E.Tex.Channel < SCH_Rgb && !E.IsBlend() && !E.Cube.Sample);
+	}
+
+	/** The specular power as compiled: a uniform input's value (a parameter's default), else Epic's 15. */
+	FLOAT SpecularPower( UMaterial* Material )
+	{
+		UMaterialExpression* E = Material->SpecularPower.Expression;
+		if( E && UniformKind(E) != UK_None )
+		{
+			FLOAT Value[4];
+			Evaluate( E, FALSE, Value );
+			return Max( Value[0], 0.0001f );
+		}
+		return 15.0f;
+	}
+
 	/** A constant an offset can carry: constants only, not zero. */
 	static UBOOL IsOffsetConstant( const FTerm& K )
 	{
@@ -1429,6 +1482,10 @@ public:
 		else if( Read.Channel == SCH_Luminance && TextureMean(Read.Texture,Mean) )
 		{
 			Value = Mean[0] * 0.3f + Mean[1] * 0.59f + Mean[2] * 0.11f;
+		}
+		else if( Read.Channel == 3 )
+		{
+			TextureAlphaMean( Read.Texture, Value );
 		}
 		return (Read.bOneMinus ? 1.0f - Value : Value) + Read.Offset;
 	}
@@ -2000,6 +2057,8 @@ struct FReduced
 	UBOOL	bUnlit, bScene;
 	FTerm	Colour, Emissive, Opacity;
 	INT		ColourRole;
+	/** The colour is the specular's term: the base pass reads none of its textures, the programs' driver binds it. */
+	UBOOL	bSpecularColour;
 	/** A team colour the colour left out: a texture's channel (TeamMask) times a colour parameter (TeamColour); else none. */
 	FTerm	TeamMask, TeamColour;
 };
@@ -2165,7 +2224,7 @@ static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M 
 	{
 		R.CollectUses( R.Reduce(Material->Normal,SRO_Normal), TRUE );
 	}
-	const FTerm Diffuse = M.bUnlit ? NoTerm() : R.Reduce( Material->DiffuseColor, SRO_Diffuse );
+	FTerm Diffuse = M.bUnlit ? NoTerm() : R.Reduce( Material->DiffuseColor, SRO_Diffuse );
 	// (a lit material's emissive is a glow beside its colour: the textures it multiplies mask it)
 	FTerm Emissive = R.Reduce( Material->EmissiveColor, (Diffuse.bNone || Diffuse.bZero) ? SRO_Emissive : SRO_Glow );
 	FTerm Opacity = NoTerm();
@@ -2182,7 +2241,29 @@ static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M 
 	R.CollectUses( Diffuse, FALSE );
 	R.CollectUses( Emissive, FALSE );
 	R.CollectUses( Opacity, FALSE );
-	const UBOOL bFromEmissive = Diffuse.bNone || Diffuse.bZero;
+	UBOOL bFromEmissive = Diffuse.bNone || Diffuse.bZero;
+	// (a lit material without a diffuse colour, its emissive at most a channel's glow: its specular term as the colour, a
+	// mask at its mean, times the mean of a Phong lobe of its power over every light direction, 1 / (2 (power + 1)))
+	M.bSpecularColour = FALSE;
+	if( bFromEmissive && !M.bUnlit )
+	{
+		const FTerm Specular = R.Reduce( Material->SpecularColor, SRO_Diffuse );
+		if( FSimpleReducer::IsSpecularBase(Specular) && FSimpleReducer::IsGlowOnly(Emissive) )
+		{
+			const FLOAT Scale = 1.0f / (2.0f * (R.SpecularPower(Material) + 1.0f));
+			const FLOAT MaskMean = Specular.Mask.Sample ? FSimpleReducer::ReadMean(Specular.Mask) : 1.0f;
+			Diffuse = Specular;
+			if( Specular.Mask.Sample )
+			{
+				appMemzero( &Diffuse.Mask, sizeof(Diffuse.Mask) );
+				Diffuse.Drop( FString(TEXT("mask ")) + R.DescribeRead(Specular.Mask) + TEXT(" at its mean") );
+			}
+			for( INT C=0; C<3; C++ ) { Diffuse.Const[C] *= MaskMean * Scale; }
+			R.CollectUses( Diffuse, FALSE );
+			bFromEmissive = FALSE;
+			M.bSpecularColour = TRUE;
+		}
+	}
 	const FTerm Colour = bFromEmissive ? Emissive : Diffuse;
 	if( bFromEmissive )
 	{
@@ -2197,7 +2278,15 @@ static void ReduceMaterial( FSimpleReducer& R, UMaterial* Material, FReduced& M 
 	M.TeamMask = M.TeamColour = NoTerm();
 	if( !M.Colour.bNone && !M.Colour.IsBlend() && M.Colour.Tex.Sample && !M.Colour.Mask.Sample )
 	{
-		R.FindTeamColour( bFromEmissive ? Material->EmissiveColor : Material->DiffuseColor, M.ColourRole, M.Colour, M.TeamMask, M.TeamColour );
+		// (the specular as the colour: a team colour among the emissive's glows, beside the glow the emissive keeps)
+		if( M.bSpecularColour )
+		{
+			R.FindTeamColour( Material->EmissiveColor, SRO_Emissive, M.Emissive, M.TeamMask, M.TeamColour );
+		}
+		else
+		{
+			R.FindTeamColour( bFromEmissive ? Material->EmissiveColor : Material->DiffuseColor, M.ColourRole, M.Colour, M.TeamMask, M.TeamColour );
+		}
 	}
 }
 
@@ -2311,6 +2400,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 	Info.bReadsScene = M.bScene;
 	const UBOOL bColourIsEmissive = M.ColourRole == SRO_Emissive;
 	Info.bColourIsEmissive = bColourIsEmissive;
+	Info.OwnBase = (M.bSpecularColour && M.Colour.Tex.Sample) ? M.Colour.Tex.Texture : NULL;
 	// The vertex colour the colour (its colour or its alpha) and the opacity are multiplied by.
 	const FTerm* ColourTerms[2] = { &M.Colour, NULL };
 	if( !M.Colour.bNone && M.Colour.IsBlend() )

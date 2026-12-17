@@ -776,7 +776,7 @@ static INT SimpleSamplerUnit(FOpenGLPixelShader* PixelShader,INT Texture)
  * A unit no sampler of the pixel shader uses, for the white texture: one of the first eight, which every context has,
  * else one past them that the context has (up to the sixteen Direct3D's shaders sample).
  */
-static INT SimpleFreeUnit(FOpenGLPixelShader* PixelShader)
+static INT SimpleFreeUnit(FOpenGLPixelShader* PixelShader,INT Skip = -1)
 {
 	static GLint NumUnits = 0;
 	if( !NumUnits )
@@ -796,7 +796,7 @@ static INT SimpleFreeUnit(FOpenGLPixelShader* PixelShader)
 	}
 	for( INT Unit=0; Unit<NumUnits; Unit++ )
 	{
-		if( !(Used & (1u << Unit)) )
+		if( !(Used & (1u << Unit)) && Unit != Skip )
 		{
 			return Unit;
 		}
@@ -881,7 +881,7 @@ static void SimpleTintValue(const FSimpleMaterialReads& Reads,INT Slot,const FLO
  * when the shader lacks the base texture. bVertexFactor: the program can mix by the vertex colour. bSecondUV: it can
  * read the alpha on the second texture coordinates.
  */
-static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters,const FSimpleMaterialInfo& Material,UBOOL bVertexFactor,UBOOL bSecondUV,UBOOL bReflection,FSimpleMaterialReads& Reads,DWORD& Features,INT& BaseUnit,INT& MaskUnit,INT& WhiteUnit)
+static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters,const FSimpleMaterialInfo& Material,UBOOL bVertexFactor,UBOOL bSecondUV,UBOOL bReflection,FSimpleMaterialReads& Reads,DWORD& Features,INT& BaseUnit,INT& MaskUnit,INT& WhiteUnit,INT* OwnBaseUnit = NULL)
 {
 	appMemzero(&Reads,sizeof(Reads));
 	Reads.SecondUnit = Reads.FactorUnit = Reads.AlphaUnit = Reads.EmissiveMaskUnit = Reads.EnvironmentUnit = -1;
@@ -919,6 +919,11 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 	if( Base.Texture != INDEX_NONE )
 	{
 		BaseUnit = SimpleSamplerUnit(PixelShader,Base.Texture);
+		if( BaseUnit < 0 && OwnBaseUnit && Material.OwnBase && !bSecondOnly )
+		{
+			// (a texture the material's base pass reads nowhere: bound by the driver on a unit of its own)
+			BaseUnit = *OwnBaseUnit = SimpleFreeUnit(PixelShader);
+		}
 		if( BaseUnit < 0 )
 		{
 			return FALSE;
@@ -969,7 +974,7 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 	}
 	if( Base.Texture == INDEX_NONE || (bBlend && Reads.SecondUnit < 0) )
 	{
-		WhiteUnit = SimpleFreeUnit(PixelShader);
+		WhiteUnit = SimpleFreeUnit(PixelShader,OwnBaseUnit ? *OwnBaseUnit : -1);
 		if( WhiteUnit < 0 )
 		{
 			return FALSE;
@@ -1050,7 +1055,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	Binding.BaseUnit = Binding.LightMapUnit = Binding.MaskUnit = Binding.EmissiveUnit = -1;
 	Binding.BoneMatrices = -1;
 	Binding.NumBoneRegisters = 0;
-	Binding.WhiteUnit = -1;
+	Binding.WhiteUnit = Binding.OwnBaseUnit = -1;
 	Binding.CameraPosition = -1;
 	Binding.BoneToDecal = Binding.DecalLocation = Binding.DecalOffset = -1;
 	Binding.bFlat = FALSE;
@@ -1109,9 +1114,10 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	// Where the engine puts what the mobile program takes.
 	const FOpenGLNamedConstant* LocalToWorld = VertexShader->FindConstant("LocalToWorld");
 	DWORD Features = 0;
-	INT BaseUnit = -1, MaskUnit = -1, WhiteUnit = -1;
-	if( !ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,FALSE,bSecondTexCoord,TRUE,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit) )
+	INT BaseUnit = -1, MaskUnit = -1, WhiteUnit = -1, OwnBaseUnit = -1;
+	if( !ResolveSimpleReads(PixelShader,MAX_PIXEL_CONSTANTS,Material,FALSE,bSecondTexCoord,TRUE,Binding.Reads,Features,BaseUnit,MaskUnit,WhiteUnit,&OwnBaseUnit) )
 	{
+		OwnBaseUnit = -1;
 		// (a texture the compiler left out of this pass's shader: the colour's mean, flat)
 		SIMPLE_MISSING(TEXT("the base texture's sampler; drawn in its mean colour"));
 		WhiteUnit = BaseUnit = SimpleFreeUnit(PixelShader);
@@ -1124,6 +1130,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 		}
 	}
 	Binding.WhiteUnit = WhiteUnit;
+	Binding.OwnBaseUnit = OwnBaseUnit;
 	Binding.MaskUnit = MaskUnit;
 	if( Material.bVertexColor || Material.bVertexAlphaInColor || Material.bVertexAlpha )
 	{
@@ -1350,6 +1357,22 @@ static inline UBOOL SimpleUniformDiffers(FLOAT* Held,const FLOAT* Value,INT NumF
 	}
 	appMemcpy(Held,Value,NumFloats * sizeof(FLOAT));
 	return TRUE;
+}
+
+/** Puts the material's own base texture (FSimpleMaterialInfo::OwnBase) on a unit, wrapped and filtered; -1: none. */
+void FSimpleGLDynamicRHI::BindSimpleOwnBase(INT Unit)
+{
+	UTexture* Texture = (Unit >= 0 && SimpleMaterial) ? SimpleMaterial->OwnBase : NULL;
+	FTextureResource* Resource = Texture ? Texture->Resource : NULL;
+	if( !Resource || !IsValidRef(Resource->TextureRHI) )
+	{
+		if( Unit >= 0 )
+		{
+			BindSimpleWhite(Unit);
+		}
+		return;
+	}
+	SetSamplerState(NULL,Unit,Unit,TStaticSamplerState<SF_Linear,AM_Wrap,AM_Wrap,AM_Wrap>::GetRHI(),Resource->TextureRHI);
 }
 
 /** Puts the white texture (a colour or a second term that is no texture's) on a unit; -1: none. */
@@ -1700,8 +1723,10 @@ FOpenGLSimpleProgram* FSimpleGLDynamicRHI::PrepareSimpleProgram()
 		}
 	}
 
-	// A colour or a second term that is no texture's: the white texture on the unit found for it.
+	// A colour or a second term that is no texture's: the white texture on the unit found for it; a base texture the
+	// material's base pass reads nowhere, on its own unit.
 	BindSimpleWhite(Binding->WhiteUnit);
+	BindSimpleOwnBase(Binding->OwnBaseUnit);
 	PrepareSimpleMaterial(Program,*Binding,bNewBinding);
 
 	// A decal's projection: HLSL's mul(M,v) with M's registers as the matrix's columns.
