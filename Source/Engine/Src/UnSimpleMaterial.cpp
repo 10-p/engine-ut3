@@ -1411,9 +1411,23 @@ public:
 		return Score(B,Role) > Score(A,Role);
 	}
 
-	/** A blend times a term: each branch times it. */
+	/**
+	 * A blend times a term: each branch times it. A blend by a texture's channel times that same channel is its second
+	 * term times it (its first, where one of the two is one minus the channel): where the channel is lit, the blend is
+	 * that term.
+	 */
 	FTerm BlendMap( FTerm Blend, FTerm By, INT Role )
 	{
+		const FTerm& F = Pool(Blend.BlendFactor);
+		const FTexRead* Gate = (By.Tex.Sample && By.Tex.Channel < SCH_Rgb) ? &By.Tex : By.Mask.Sample ? &By.Mask : NULL;
+		if( Blend.FactorKind == SFK_Texture && Gate && F.Tex.Sample && !F.IsBlend() && F.Tex.Channel < SCH_Rgb
+		&&	Gate->Texture == F.Tex.Texture && Gate->Parameter == F.Tex.Parameter && Gate->Channel == F.Tex.Channel && Gate->Offset == F.Tex.Offset
+		&&	Gate->TilingU == F.Tex.TilingU && Gate->TilingV == F.Tex.TilingV && Gate->CoordinateIndex == F.Tex.CoordinateIndex && !Gate->bMoving == !F.Tex.bMoving )
+		{
+			FTerm T = Multiply( Pool(!Gate->bOneMinus == !F.Tex.bOneMinus ? Blend.BlendB : Blend.BlendA), By, Role );
+			T.Drop( FString(TEXT("blend by ")) + Describe(F) + TEXT(" times its factor") );
+			return T;
+		}
 		FTerm T = Blend;
 		const FTerm A = Multiply( Pool(T.BlendA), By, Role );
 		const FTerm B = Multiply( Pool(T.BlendB), By, Role );
@@ -1845,6 +1859,26 @@ public:
 		return T;
 	}
 
+	/** A cube's term without a texture, as a blend's branch: the blend programs draw no reflection, so the cube's mean
+		colour. */
+	static FTerm CubeAtMean( const FTerm& In )
+	{
+		if( In.bNone || In.IsBlend() || In.Tex.Sample || !In.Cube.Sample )
+		{
+			return In;
+		}
+		FTerm T = In;
+		FLOAT Mean[3];
+		if( !TextureMean( T.Cube.Texture, Mean ) )
+		{
+			Mean[0] = Mean[1] = Mean[2] = 0.5f;
+		}
+		for( INT C=0; C<3; C++ ) { T.Const[C] *= Mean[C]; }
+		T.Drop( FString(TEXT("x cube ")) + DescribeRead(T.Cube) + TEXT(" at its mean") );
+		appMemzero( &T.Cube, sizeof(T.Cube) );
+		return T;
+	}
+
 	/** One blend of two plain terms by a factor the programs read; deeper blends take a branch. */
 	FTerm Simplify( FTerm In, INT Role )
 	{
@@ -1864,6 +1898,8 @@ public:
 		{
 			return PickBranch( T, Role );
 		}
+		T.BlendA = Keep( CubeAtMean(A) );
+		T.BlendB = Keep( CubeAtMean(B) );
 		return T;
 	}
 

@@ -107,7 +107,9 @@ the mobile samplers at the texture units the engine bound.
     texture's term a colour clamps above zero is a modulation the programs cannot bound, drawn as one. Of a sum,
     a term a parameter scales by zero by default is left out (a colour the material adds only when it is set),
     and a term that follows the view gives way to one that does not (a character's team glow before its side light).
-    A blend by a texture's channel times constants that never reach a half draws its first term. A mesh emitter's
+    A blend by a texture's channel times constants that never reach a half draws its first term; a blend by a
+    texture's channel times that same channel is its second term times it (its first where one of them is one
+    minus the channel), as where the channel is lit the blend is that term. A mesh emitter's
     colour is a parameter the emitter sets per draw, not the vertex colour. A colour that is one texture's term, whose
     input adds or blends in a texture's channel times a colour parameter it left out (a team colour laid by a mask),
     is blended toward that colour by that channel, times the colour's brightest component up to one (`team-mask`). A
@@ -160,7 +162,8 @@ the mobile samplers at the texture units the engine bound.
   view reflected about the vertex normal, turned into the tangent basis (the material's reflection vector is in
   tangent space) and scaled as the material scales it, the tint after the light. A translucent one (water, often
   the scene behind it too) is a sheet of the cube's mean colour times its tint at an opacity of a half,
-  whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour.
+  whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour, and so
+  does a blend's branch that is a cube's term (the blend programs read no cube).
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
 light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour

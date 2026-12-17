@@ -8677,3 +8677,40 @@ before; luma and spread, UT3GL / before / now / flat at its mean): at the spawn 
 15.2 and 8.9. Its highlights are not drawn.
 Sweep (86 views against 484511d1): black 0.263% -> 0.215%, distance 19.390 -> 19.248, no view farther or blacker;
 no retail material's description changes, so what moved is the sparks and movers of the last round's two views.
+
+## The sniper rifle's lens: a blend's cube branch, and a blend times its own factor
+
+The sniper rifle's lens and LEDs glowed white where UT3GL's are orange. Its colour (`M_WP_SniperRifle`) is its
+diffuse texture blended by the mask's green toward twice a cube map read by the reflection vector
+(`M_VH_Nemesis_EnvMap`, mean (0.22, 0.25, 0.25)); its emissive is that blend times the mask's green times a colour
+parameter, (1.5, 0.2, 0) x 5. Two rules lost the orange:
+
+- a blend's branch that is a cube's term has no texture of its own, and the blend programs read no cube: the driver
+  bound the white texel there (`ResolveSimpleReads`), so where the mask picks the cube the lens and the LED strip drew
+  2 x white, lit;
+- the emissive's blend took the branch the score likes, the diffuse texture, which is dark where the mask is lit;
+  UT3GL's emissive there is the cube's branch, (15, 2, 0) x the cube: orange.
+
+The rules have drawn the lens so since they first drew blends (the first rules round: the lens pale, the strip
+white); the renderer before them drew the diffuse texture and its emissive.
+
+A blend's branch that is a cube's term is now the cube's mean colour times its constants (a cube not seen yet: a
+half), as a term that keeps a texture of its own takes a cube's mean. A blend by a texture's channel times that same
+channel is its second term times it (its first where one of the two is one minus the channel): where the channel is
+lit, the blend is that term. The lens's colour is (0.43, 0.49, 0.50) lit, its emissive the mask's green times
+(3.26, 0.49, 0).
+
+Census: 53 retail descriptions change and 53 of the mods'; the counters stay 0, 0 and 0. The emissive's rule changes
+the sniper rifle alone (two copies). The cube's mean takes the white texel's place in the others' blends: the armour
+pickup's base ((1.25, 1.1, 0.5) x its cube, now (0.65, 0.53, 0.24)) and jump pad, the cave floors and walls
+(`GoldCube1`, (0.41, 0.38, 0.25) for 2 x), the stop lights (35 x the robot cube, now (10.3, 10.7, 11)), the Necris
+bulkheads (0.05 x, now 0.012), the corner supports, an urn, the turret's tracks, the opaque waterfalls
+(`M_Liquid_SM_Waterfall_01` and its two-sided copy: 0.75 x their parameters x the river's cube, now 0.21 x), the
+campaign globe's fallback (a cube not seen, at a half) and the Necris characters' reflection, whose default cube
+(`T_CH_All_BaseCubeMap`) is black, as UT3GL draws it unless an instance sets another; of the mods, Tokyo Trainwreck's
+station walls, trains, pillars and escalators (`StationCubemap`, (0.58, 0.59, 0.57)), a blood waterfall, a pool.
+
+A/B at 1280x720 against UT3GL and c0fc02a9: the lens's lit pixels (luma 60 and over) are UT3GL (117, 87, 74), hue 19
+degrees, saturation 0.37; c0fc02a9 (196, 200, 204), hue 215, 0.04; now (204, 165, 127), hue 30, 0.38. Orange as
+UT3GL's, and brighter: UT3GL's weapon is darkened by the hidden body's shadow, which the simple renderer does not
+draw. The LED strip and dot are orange.

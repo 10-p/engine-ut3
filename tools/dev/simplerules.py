@@ -511,11 +511,23 @@ def multiply(a, b, role='diffuse'):
     # (a product of the scene plus a term is no longer the scene times one more than a factor)
     if a.plusscene or b.plusscene: a = a.copy(); a.plusscene = False; b = b.copy(); b.plusscene = False
     if a.zero or b.zero: return zero_term()
-    if a.blend and not b.blend: return blend_map(a, lambda x: multiply(x, b, role))
-    if b.blend and not a.blend: return blend_map(b, lambda x: multiply(x, a, role))
+    for t, by in ((a, b), (b, a)):
+        if t.blend and not by.blend:
+            g = gated_branch(t, by)
+            if g is None: return blend_map(t, lambda x: multiply(x, by, role))
+            d = multiply(g, by, role).copy(); d.dropped.append(f'blend by {t.blend[2][1]!r} times its factor'); return d
     if a.blend and b.blend: return dominant([a, b], role)
     if b.tex is not None and (a.tex is None or stays(b, a, role)): a, b = b, a
     return fold(a, b, role)
+
+def gated_branch(t, by):
+    """A blend by a texture's channel times that same channel: its second term (its first, where one of the two is one
+    minus the channel), as where the channel is lit the blend is that term; else None."""
+    a, b, (kind, f) = t.blend
+    if kind != 'texture' or f is None or f.tex is None or f.blend or f.tex.channel >= RGB: return None
+    g = by.tex if by.tex is not None and by.tex.channel < RGB else by.mask
+    if g is None or (g.key, g.channel, g.uv, g.offset) != (f.tex.key, f.tex.channel, f.tex.uv, f.tex.offset): return None
+    return b if g.oneminus == f.tex.oneminus else a
 
 def stays(b, a, role):
     """Whether b's texture, rather than a's, stays in a x b: in a glow, of two colours or two channels a still picture
@@ -856,6 +868,15 @@ def drawable_factor(kind, f):
     if kind == 'vertex': return True
     return False
 
+def cube_at_mean(t):
+    """A cube's term without a texture, as a blend's branch: the blend programs draw no reflection, so the cube's mean
+    colour."""
+    if t is None or t.blend or t.tex is not None or t.cube is None: return t
+    t = t.copy(); mean = texture_mean(t.cube.texture) or [0.5] * 3
+    t.const = [c * x for c, x in zip(t.const[:3], mean)] + t.const[3:]
+    t.dropped.append('x cube ' + repr(t.cube) + ' at its mean'); t.cube = None
+    return t
+
 def simplify(t, role):
     """One blend of two plain terms by a factor the programs read; deeper blends and blends of alike terms take a branch."""
     if t is None or not t.blend: return t
@@ -863,6 +884,7 @@ def simplify(t, role):
     a, b = collapse(a, role), collapse(b, role)
     s = t.copy(); s.blend = (a, b, (kind, f))
     if not drawable_factor(kind, f) or (a.tex is None and b.tex is None) or same_look(a, b): return pick_branch(s, role)
+    s.blend = (cube_at_mean(a), cube_at_mean(b), (kind, f))
     return s
 
 def same_look(a, b):
