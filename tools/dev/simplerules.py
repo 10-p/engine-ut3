@@ -541,13 +541,22 @@ def fold(into, other, role='diffuse'):
     if other.tex is not None:
         if into.mask is None and other.tex.channel != RGB: into.mask = other.tex
         elif into.mask is None and role == 'glow': into.mask = other.tex.with_channel(LUM)
+        elif role == 'opacity':
+            # (an opacity's read the programs do not draw: at its mean, its brightness still at most full)
+            mean = opacity_read_mean(other.tex)
+            into.const = [c * mean for c in into.const]
+            into.dropped.append('x ' + repr(other.tex) + ' at its mean'); into.timesdropped = True
         else: into.dropped.append('x ' + repr(other.tex)); into.timesdropped = True
     if other.cube is not None and into.cube is None and into.tex is None: into.cube = other.cube
     elif other.cube is not None:
         # (a cube the term does not draw: its mean colour, as a cube's colour without its reflection is drawn)
         mean = texture_mean(other.cube.value) or [0.5] * 3
         into.const = [c * m for c, m in zip(into.const[:3], mean)] + into.const[3:]; into.dropped.append('x cube ' + repr(other.cube) + ' at its mean')
-    if other.mask is not None: into.dropped.append('x mask ' + repr(other.mask))
+    if other.mask is not None and role == 'opacity':
+        mean = opacity_read_mean(other.mask)
+        into.const = [c * mean for c in into.const]
+        into.dropped.append('x mask ' + repr(other.mask) + ' at its mean')
+    elif other.mask is not None: into.dropped.append('x mask ' + repr(other.mask))
     into.dropped += other.dropped
     return into
 
@@ -608,6 +617,10 @@ def offset_channel(c):
     return c is not None and not c.zero and c.tex is not None and c.tex.channel != RGB and c.blend is None and not c.live \
         and c.mask is None and c.cube is None and c.vcol is None and not (c.scene or c.geometry or c.fresnel or c.viewdep
         or c.unknown or c.depthfade) and max(c.const[:3]) > 1e-4
+
+def opacity_read_mean(t):
+    """OpacityReadMean: an opacity's read's mean, a colour read by its red channel."""
+    return read_mean(t.with_channel(0) if t.channel == RGB else t)
 
 def read_mean(t):
     """A read's mean value as the texture was seen (a half where it was not), its one minus and offset taken."""
@@ -872,10 +885,12 @@ def tail_static_set(pk, e):
 # Texture classifiers: vetoes on what a texture may be shown as
 
 def classify(m, t):
-    """'normal', 'cube' or 'colour': by the texture's settings, by being sampled into Normal, by its content."""
+    """'normal', 'cube' or 'colour': by the texture's settings, by being sampled into Normal, by its content; a normal
+    map's alpha channel is no normal (a mask kept beside it)."""
     if t is None: return None
     info = m.world.texture(t.texture) or {}
     if info.get('cube'): return 'cube'
+    if t.channel == 3: return 'colour'
     if 'Normalmap' in info.get('comp', '') or info.get('group', '').endswith('NormalMap'): return 'normal'
     if t.key in m.normal_keys: return 'normal'
     if info.get('unpack', 0.0) == -1.0: return 'normal'
@@ -944,13 +959,23 @@ def drawable_factor(kind, f):
     if kind == 'vertex': return True
     return False
 
+def cube_face_mean(name, face):
+    """CubeFaceMean: a cube's face's mean colour as stored (face as FacePosX..FaceNegZ); None when not seen."""
+    info = _WORLD.texture(name) if _WORLD else None
+    faces = (info or {}).get('faces') or []
+    c = texture_content(_WORLD, faces[face]) if len(faces) > face else None
+    return c[0] if c and not c[1] else None
+
 def cube_at_mean(t):
     """A cube's term without a texture, as a blend's branch: the blend programs draw no reflection, so the cube's mean
-    colour."""
+    colour. Read by the reflection vector as the material computes it, in tangent space, it is its +Z face's: that
+    vector leaves the surface along its normal, where the cube's +Z face lies."""
     if t is None or t.blend or t.tex is not None or t.cube is None: return t
-    t = t.copy(); mean = texture_mean(t.cube.value) or [0.5] * 3
+    t = t.copy()
+    face = cube_face_mean(t.cube.value, 4) if getattr(t.cube, 'reflection', False) else None
+    mean = face or texture_mean(t.cube.value) or [0.5] * 3
     t.const = [c * x for c, x in zip(t.const[:3], mean)] + t.const[3:]
-    t.dropped.append('x cube ' + repr(t.cube) + ' at its mean'); t.cube = None
+    t.dropped.append('x cube ' + repr(t.cube) + (" at its +Z face's mean" if face else ' at its mean')); t.cube = None
     return t
 
 def simplify(t, role):
@@ -1109,8 +1134,8 @@ def reduce_material(m):
     # (a lit material's emissive is a glow beside its colour: the textures it multiplies mask it)
     emissive = m.reduce(p.get('EmissiveColor'), 'emissive' if diffuse is None or diffuse.zero else 'glow')
     opacity = None
-    if blend == 'BLEND_Masked': opacity = m.reduce(p.get('OpacityMask'), 'alpha')
-    elif blend in ('BLEND_Translucent', 'BLEND_Additive'): opacity = m.reduce(p.get('Opacity'), 'alpha')   # (additive: the colour times it)
+    if blend == 'BLEND_Masked': opacity = m.reduce(p.get('OpacityMask'), 'opacity')
+    elif blend in ('BLEND_Translucent', 'BLEND_Additive'): opacity = m.reduce(p.get('Opacity'), 'opacity')   # (additive: the colour times it)
     if opacity is not None: opacity = select(opacity, 'R')
     distortion = m.reduce(p.get('Distortion'), 'distortion') if blend not in ('BLEND_Opaque', 'BLEND_Masked') else None
     for t in (diffuse, emissive, opacity): collect_keys(m, t)
@@ -1141,7 +1166,7 @@ def reduce_material(m):
     return dict(unlit=unlit, blend=blend, scene=scene, raw_colour=colour, normal=normal, distortion=distortion,
                 colour=drawn, team=team, specular_colour=specular_colour,
                 emissive=shown_emissive,
-                opacity=veto(m, collapse(opacity, 'alpha')) if opacity is not None else None)
+                opacity=veto(m, collapse(opacity, 'opacity')) if opacity is not None else None)
 
 def specular_base(t):
     """A specular colour that can stand for a missing diffuse one: a texture's term, nothing that follows the view."""
