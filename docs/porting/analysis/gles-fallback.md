@@ -105,8 +105,13 @@ the mobile samplers at the texture units the engine bound.
     with the view; so is a texture read at coordinates computed from the view's direction (a side light by the
     view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped; a
     texture's term a colour clamps above zero is a modulation the programs cannot bound, drawn as one. Of a sum,
-    a term a parameter scales by zero by default is left out (a colour the material adds only when it is set),
-    and a term that follows the view gives way to one that does not (a character's team glow before its side light).
+    a term a parameter scales by zero by default is left out (a colour the material adds only when it is set); of
+    a colour's or an emissive's sum, a term the programs draw dark for their cap (its constant capped for a texture
+    they do not draw) gives way to a texture's term that carries four times its light (its mean light as drawn:
+    its constant and live values' defaults, at most full brightness where the programs cap it, times its
+    texture's and its mask's means, a normal map's read none, both textures seen; dark is under a twentieth),
+    so it is never drawn alone, black, where the sum glows; and a term that follows the view gives way to one
+    that does not (a character's team glow before its side light).
     A blend by a texture's channel times constants that never reach a half draws its first term; a blend by a
     texture's channel times that same channel is its second term times it (its first where one of them is one
     minus the channel), as where the channel is lit the blend is that term. A mesh emitter's

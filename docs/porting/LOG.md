@@ -8714,3 +8714,51 @@ A/B at 1280x720 against UT3GL and c0fc02a9: the lens's lit pixels (luma 60 and o
 degrees, saturation 0.37; c0fc02a9 (196, 200, 204), hue 215, 0.04; now (204, 165, 127), hue 30, 0.38. Orange as
 UT3GL's, and brighter: UT3GL's weapon is darkened by the hidden body's shadow, which the simple renderer does not
 draw. The LED strip and dot are orange.
+
+## A sum's term drawn dark for what the programs cut of it
+
+The bio rifle's charged glob drew black where UT3GL's is bright green, 88% of the frame when it fills the view; the
+rifle's own lights were dark beside UT3GL's green dots; the four arms of the jump boots' base on DM-Arsenal stayed
+dark where UT3GL's glow white with a yellow-green halo.
+
+- The glob (`M_Bio_Blob_02`, unlit, its emissive the colour) is a blend at a half of nothing and a blend at 0.002
+  whose first term the reducer takes: a green rim, `T_Web` x (30, 150, 1) x a fresnel; a second rim; and (80, 35, 15)
+  x the sum of three products of `T_WP_Bio_Bugs` (mean 0.011) and a soft light texture. Since a sum's term that
+  follows the view gives way to one that does not (b3c2ee2d), the bugs' term was kept: times a texture the programs
+  do not draw, its constant is capped at full brightness, (1, 0.44, 0.19), over a texture whose mean is 0.011. The
+  census mirror at the commit before gives the green rim, and the rules rounds' shots of the glob went black with the
+  first run after it.
+- The rifle (`M_WP_BioRifle_1P`) glows 128 x a moving pattern x its emissive texture squared, plus 4 x that texture:
+  the first term was kept (the scores tie), its pattern a mask (mean 0.12) and its 128 capped, so the lights drew at
+  an eighth of the texture where UT3GL's saturate.
+- The powerup base (`M_Pickups_Base_Powerup`) glows its mask's red times the colour the pickup factory sets
+  (`BaseEmissiveControl`), plus sparks, ten times a spark texture masked by a panning channel times the same: the
+  sparks' term was kept by its score (a colour texture before a channel), so only the ring where the sparks run lit.
+
+Of a colour's or an emissive's sum, a term the programs draw dark for their cap (its constant capped for a texture
+they do not draw) now gives way to a texture's term that carries four times its light, before the view's rule and the
+score. A term's light as drawn is its constant times its live values' defaults (one for those that read the time or
+are zero by default: a value the game sets), its brightest component at most one where the programs cap it, times its
+texture's mean colour or its channel's mean and its mask's mean, in luminance; a normal map's read has none, a blend
+has its brighter branch's; dark is under a twentieth; both terms' textures must have been seen (a band whose content
+is not noted, a reveal's edge, never takes a glow's place on an assumed half). A flat term never takes a texture's
+place this way, an opacity's sums are as they were, and a constant plus a channel stays the offset sum. The glob is
+its green rim (`T_Web` x (0.2, 1, 0.007)), the rifle's lights 4 x the texture, the base the mask's red times the
+factory's colour. A first form of the rule (a tenth, a mask as a cut too, unseen textures at a half, opacities
+included) changed 233 retail descriptions, among them vehicles' glows replaced by their spawn band and city signs:
+too wide.
+
+Census: 32 retail descriptions change (16 materials, most in two packages) and 13 of the mods'; the counters stay 0, 0
+and 0. Every one is a glow that drew dark for the cap and now draws its other term: the glob and its two rims, the bio
+rifle, the link gun (its emissive texture x 24 where 9,600 x a mask was capped), the shock rifle's fallback, the bio,
+shock and medium health ammo, the powerup base, the storage towers (three), the tech cylinder, the bubble tubes,
+Deimos' jump gate (a fire texture where the roiling flame's negative constant drew black); of the mods, the same and a
+gas giant's ice ring, two light rays and a tower disc.
+
+A/B at 1280x720 against UT3GL and c0fc02a9: with the glob filling the view the frame is black (luma 10 or under where
+UT3GL is lit) on 86.5% before and 4.1% now, its mean (7, 8, 7) now (25, 43, 24) against UT3GL's (218, 236, 169):
+green, darker than UT3GL, which saturates the rim to a pale green (here its constant is capped at full brightness); in
+flight 1.1% black before, 0.2% now, and the black ball is gone. The rifle's green lights (hue 70 to 160 degrees,
+saturated and bright, in the weapon's corner) cover 565 pixels in UT3GL, 10 before, 546 now. A7's base: 6,654 / 2,975
+/ 5,160 pixels at luma 200 and over, its four arms lit; UT3GL's yellow-green halo is its bloom, which the simple
+renderer does not draw.

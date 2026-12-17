@@ -211,7 +211,7 @@ class Material:
         if cls == 'ComponentMask':
             return select(r('Input') or zero_term(), ''.join(c for c in "RGBA" if p.get(c)))
         if cls == 'Multiply': return multiply(r('A'), r('B'), role)
-        if cls == 'Add': return add(r('A'), r('B'), off=self.zero_by_default)
+        if cls == 'Add': return add(r('A'), r('B'), off=self.zero_by_default, light=self.drawn_light if role in ('diffuse', 'emissive', 'glow') else None)
         if cls == 'Subtract':
             a, b = r('A'), r('B')
             if a is not None and a.flat and not a.live and all(abs(c - 1.0) < 1e-6 for c in a.const[:3]): return oneminus(b)
@@ -331,6 +331,38 @@ class Material:
         v = t.const[0]
         for _, idx, ch in t.live: v *= self.evaluate(idx)[0 if ch == RGB else ch]
         return v
+
+    def drawn_light(self, t):
+        """A term's mean light as the programs draw it, in luminance: its constant times its live values' defaults (one
+        for those that read the time or are zero by default: a value the game sets), its brightest component at most one
+        where the programs cap it (a term that follows the view or is times a texture they do not draw), times its
+        texture's mean colour or its channel's mean, and its mask's mean; none for a normal map's read, None (not known)
+        for a read of a texture not seen. A blend: its brighter branch."""
+        if t is None or t.zero: return 0.0
+        if t.blend:
+            ls = [self.drawn_light(t.blend[0]), self.drawn_light(t.blend[1])]
+            return None if None in ls else max(ls)
+        v = list(t.const[:3])
+        for _, idx, ch in t.live:
+            if self.reads_time(idx): continue
+            x = self.evaluate(idx)
+            if (abs(x[ch]) < 1e-6) if ch < 4 else all(abs(y) < 1e-6 for y in x[:3]): continue
+            v = [c * (x[ch] if ch < 4 else x[k]) for k, c in enumerate(v)]
+        if t.viewdep or t.fresnel or t.timesdropped:
+            top = max(v)
+            if top > 1.0: v = [c / top for c in v]
+        read = [1.0] * 3
+        colour = t.tex if t.tex is not None else t.cube
+        # (a normal map is no colour: the veto leaves nothing of the term's own)
+        if colour is not None and classify(self, colour) == 'normal': return 0.0
+        for x in (colour, t.mask):
+            # (a texture not seen: its light is not known)
+            if x is not None and texture_mean(x.texture) is None and not (x.channel == 3 and texture_content(_WORLD, x.texture)): return None
+        if colour is not None and colour.channel == RGB:
+            read = [(1.0 - x if colour.oneminus else x) + colour.offset for x in texture_mean(colour.texture)]
+        elif colour is not None: read = [read_mean(colour)] * 3
+        mask = read_mean(t.mask) if t.mask is not None else 1.0
+        return sum(w * max(c * r * mask, 0.0) for w, c, r in zip((0.3, 0.59, 0.11), v, read))
 
     def sample(self, idx, cls, p, role, depth):
         texture = p.get('Texture', 0)
@@ -592,11 +624,13 @@ def offset_sum(k, c):
     if all(abs(x - y) <= 1e-5 * max(1.0, abs(y)) for x, y in zip(t.const[:3], c.const[:3])): t.const = list(c.const)
     return t
 
-def add(a, b, prefer_first=False, off=lambda t: False):
+def add(a, b, prefer_first=False, off=lambda t: False, light=None):
     """a + b: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene;
-    the scene added to a colour leaves the colour (flagged); a flat term
-    plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it
-    in each branch; a constant plus a texture's channel is that channel offset (offset_sum); else the dominant one."""
+    the scene added to a colour leaves the colour (flagged); a flat term plus a direction follows the view; a colour's
+    term drawn dark for the programs' cap gives way to a texture's term that carries its light (light: the
+    material's drawn_light, for a colour's sums); a term that follows the view gives way to one that does not; a blend
+    takes it in each branch; a constant plus a texture's channel is that channel offset (offset_sum); else the dominant
+    one."""
     if a is None or a.zero: return b
     if b is None or b.zero: return a
     a_off, b_off = not prefer_first and off(a), off(b)
@@ -611,14 +645,24 @@ def add(a, b, prefer_first=False, off=lambda t: False):
     if a.geometry != b.geometry and (b if a.geometry else a).flat:
         g, o = (a, b) if a.geometry else (b, a)
         o = o.copy(); o.viewdep = o.viewdep or g.viewdep; return o
+    offset_pair = (offset_constant(a) and offset_channel(b)) or (offset_constant(b) and offset_channel(a))
+    if light is not None and not prefer_first and not a.blend and not b.blend and not a.geometry and not b.geometry and not offset_pair:
+        # (of a colour's two terms, one the programs draw dark, under a twentieth of full light, for the cap they put
+        # on it (its constant capped for a texture they do not draw) gives way to a texture's term that carries four
+        # times its light, both textures seen: drawn alone it would be black where the sum glows)
+        la, lb = light(a), light(b)
+        known = la is not None and lb is not None
+        keep, gone = (a, b) if known and la >= lb else (b, a)
+        if known and min(la, lb) < 0.05 and max(la, lb) > 4.0 * min(la, lb) and (keep.tex is not None or keep.cube is not None) and gone.timesdropped:
+            d = keep.copy(); d.dropped.append(repr(gone)); return d
     # (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow;
     # a subtraction keeps its first term, as what it takes away is never drawn alone)
     if a.viewdep != b.viewdep and not a.geometry and not b.geometry and score(a if b.viewdep else b, 'diffuse') > 2:
         keep_a = b.viewdep or prefer_first
         d = (a if keep_a else b).copy(); d.dropped.append(repr(b if keep_a else a)); return d
     # (a blend plus a term: each branch plus it)
-    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off))
-    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off))
+    if a.blend and not b.blend: return blend_map(a, lambda x: add(x, b, prefer_first, off, light))
+    if b.blend and not a.blend: return blend_map(b, lambda x: add(a, x, prefer_first, off, light))
     # (a constant plus a texture's channel: the channel read offset by that constant, or, where the constant is the
     # larger part, the constant plus the channel at its mean)
     if not prefer_first:

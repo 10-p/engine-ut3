@@ -740,7 +740,7 @@ public:
 			return Select( T.bNone ? ZeroTerm() : T, MaskChannel(M->R,M->G,M->B,M->A) );
 		}
 		if( IS(Multiply) )			{ return Multiply( REDUCE(((UMaterialExpressionMultiply*)E)->A), REDUCE(((UMaterialExpressionMultiply*)E)->B), Role ); }
-		if( IS(Add) )				{ return Add( REDUCE(((UMaterialExpressionAdd*)E)->A), REDUCE(((UMaterialExpressionAdd*)E)->B), FALSE ); }
+		if( IS(Add) )				{ return Add( REDUCE(((UMaterialExpressionAdd*)E)->A), REDUCE(((UMaterialExpressionAdd*)E)->B), FALSE, Role ); }
 		if( IS(Subtract) )
 		{
 			const FTerm A = REDUCE( ((UMaterialExpressionSubtract*)E)->A );
@@ -749,7 +749,7 @@ public:
 			{
 				return OneMinus( B );
 			}
-			return Add( A, B, TRUE );
+			return Add( A, B, TRUE, Role );
 		}
 		if( IS(Divide) )
 		{
@@ -1504,6 +1504,75 @@ public:
 		return (Read.bOneMinus ? 1.0f - Value : Value) + Read.Offset;
 	}
 
+	/**
+	 * A term's mean light as the programs draw it, in luminance: its constant times its live values' defaults (one for
+	 * those that read the time or are zero by default: a value the game sets), its brightest component at most one
+	 * where the programs cap it (a term that follows the view or is times a texture they do not draw), times its
+	 * texture's mean colour or its channel's mean, and its mask's mean; none for a normal map's read, -1 (not known)
+	 * for a read of a texture not seen. A blend: its brighter branch.
+	 */
+	FLOAT DrawnLight( const FTerm& T )
+	{
+		if( T.bNone || T.bZero )
+		{
+			return 0.0f;
+		}
+		if( T.IsBlend() )
+		{
+			const FLOAT LightA = DrawnLight(Pool(T.BlendA)), LightB = DrawnLight(Pool(T.BlendB));
+			return (LightA < 0.0f || LightB < 0.0f) ? -1.0f : Max( LightA, LightB );
+		}
+		FLOAT Value[3] = { T.Const[0], T.Const[1], T.Const[2] };
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			if( ReadsTime( T.Live[Index].Expression ) )
+			{
+				continue;
+			}
+			FLOAT Live[4];
+			Evaluate( T.Live[Index].Expression, FALSE, Live );
+			const BYTE Channel = T.Live[Index].Channel;
+			const UBOOL bZero = Channel < 4 ? Abs(Live[Channel]) < 1e-6f : (Abs(Live[0]) < 1e-6f && Abs(Live[1]) < 1e-6f && Abs(Live[2]) < 1e-6f);
+			for( INT C=0; C<3 && !bZero; C++ ) { Value[C] *= Channel < 4 ? Live[Channel] : Live[C]; }
+		}
+		if( T.bViewDependent || T.bFresnel || T.bTimesDropped )
+		{
+			const FLOAT Brightest = Max( Max(Value[0],Value[1]), Value[2] );
+			for( INT C=0; C<3 && Brightest > 1.0f; C++ ) { Value[C] /= Brightest; }
+		}
+		FLOAT Read[3] = { 1.0f, 1.0f, 1.0f };
+		const FTexRead* Colour = T.Tex.Sample ? &T.Tex : T.Cube.Sample ? &T.Cube : NULL;
+		if( Colour && ReadsNormalMap(*Colour) )
+		{
+			// (a normal map is no colour: the veto leaves nothing of the term's own)
+			return 0.0f;
+		}
+		const FTexRead* Reads[2] = { Colour, T.Mask.Sample ? &T.Mask : NULL };
+		for( INT Index=0; Index<2; Index++ )
+		{
+			FLOAT Mean[3], AlphaMean;
+			if( Reads[Index] && !TextureMean(Reads[Index]->Texture,Mean) && !(Reads[Index]->Channel == 3 && TextureAlphaMean(Reads[Index]->Texture,AlphaMean)) )
+			{
+				// (a texture not seen: its light is not known)
+				return -1.0f;
+			}
+		}
+		if( Colour && Colour->Channel == SCH_Rgb )
+		{
+			TextureMean( Colour->Texture, Read );
+			for( INT C=0; C<3; C++ ) { Read[C] = (Colour->bOneMinus ? 1.0f - Read[C] : Read[C]) + Colour->Offset; }
+		}
+		else if( Colour )
+		{
+			Read[0] = Read[1] = Read[2] = ReadMean( *Colour );
+		}
+		const FLOAT Mask = T.Mask.Sample ? ReadMean( T.Mask ) : 1.0f;
+		static const FLOAT Weights[3] = { 0.3f, 0.59f, 0.11f };
+		FLOAT Light = 0.0f;
+		for( INT C=0; C<3; C++ ) { Light += Weights[C] * Max( Value[C] * Read[C] * Mask, 0.0f ); }
+		return Light;
+	}
+
 	/** K + C x ch, K a constant and C a channel's term: (ch + b) x T, b = lum(K) / lum(C) and T = (K + C x mean) / (mean + b),
 		which keeps the sum's mean colour and its contrast in luminance (K in proportion to C: ch + b times C). */
 	FTerm OffsetSum( const FTerm& K, const FTerm& C )
@@ -1534,8 +1603,8 @@ public:
 		return T;
 	}
 
-	/** A + B: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a term that follows the view gives way to one that does not; a blend takes it in each branch; a constant plus a texture's channel is that channel offset (OffsetSum); else the dominant one. */
-	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst )
+	/** A + B: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a colour's term drawn dark for the programs' cap gives way to a texture's term that carries its light; a term that follows the view gives way to one that does not; a blend takes it in each branch; a constant plus a texture's channel is that channel offset (OffsetSum); else the dominant one. */
+	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst, INT Role )
 	{
 		if( A.bNone || A.bZero ) { return B; }
 		if( B.bNone || B.bZero ) { return A; }
@@ -1558,6 +1627,23 @@ public:
 			T.bViewDependent = T.bViewDependent || (A.bGeometry ? A : B).bViewDependent;
 			return T;
 		}
+		const UBOOL bOffsetPair = (IsOffsetConstant(A) && IsOffsetChannel(B)) || (IsOffsetConstant(B) && IsOffsetChannel(A));
+		if( (Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow) && !bPreferFirst && !A.IsBlend() && !B.IsBlend() && !A.bGeometry && !B.bGeometry && !bOffsetPair )
+		{
+			// (of a colour's two terms, one the programs draw dark, under a twentieth of full light, for the cap they
+			// put on it (its constant capped for a texture they do not draw) gives way to a texture's term that carries
+			// four times its light, both textures seen: drawn alone it would be black where the sum glows)
+			const FLOAT LightA = DrawnLight(A), LightB = DrawnLight(B);
+			const FTerm& Brighter = LightA >= LightB ? A : B;
+			const FTerm& Darker = LightA >= LightB ? B : A;
+			const FLOAT Dim = Min(LightA,LightB), Bright = Max(LightA,LightB);
+			if( Dim >= 0.0f && Dim < 0.05f && Bright > 4.0f * Dim && (Brighter.Tex.Sample || Brighter.Cube.Sample) && Darker.bTimesDropped )
+			{
+				FTerm T = Brighter;
+				T.Drop( Describe(Darker) );
+				return T;
+			}
+		}
 		if( !A.bViewDependent != !B.bViewDependent && !A.bGeometry && !B.bGeometry && Score(B.bViewDependent ? A : B,SRO_Diffuse) > 2 )
 		{
 			// (of two terms, one that follows the view gives way to one that does not: a rim or a side light added to a glow;
@@ -1573,8 +1659,8 @@ public:
 			const UBOOL bBlendFirst = A.IsBlend();
 			FTerm T = bBlendFirst ? A : B;
 			const FTerm& Other = bBlendFirst ? B : A;
-			const FTerm BranchA = bBlendFirst ? Add( Pool(T.BlendA), Other, bPreferFirst ) : Add( Other, Pool(T.BlendA), bPreferFirst );
-			const FTerm BranchB = bBlendFirst ? Add( Pool(T.BlendB), Other, bPreferFirst ) : Add( Other, Pool(T.BlendB), bPreferFirst );
+			const FTerm BranchA = bBlendFirst ? Add( Pool(T.BlendA), Other, bPreferFirst, Role ) : Add( Other, Pool(T.BlendA), bPreferFirst, Role );
+			const FTerm BranchB = bBlendFirst ? Add( Pool(T.BlendB), Other, bPreferFirst, Role ) : Add( Other, Pool(T.BlendB), bPreferFirst, Role );
 			T.BlendA = Keep( BranchA );
 			T.BlendB = Keep( BranchB );
 			return T;
@@ -1675,11 +1761,12 @@ public:
 	/** A normal map: by its settings, by being sampled into Normal, by its content. */
 	UBOOL IsNormalMap( const FTexRead& Read )
 	{
-		UTexture* Texture = Read.Texture;
-		if( UseOf(Read).Uses & STU_Normal )
-		{
-			return TRUE;
-		}
+		return (UseOf(Read).Uses & STU_Normal) || IsNormalTexture(Read.Texture);
+	}
+
+	/** A normal map by its settings or its content. */
+	static UBOOL IsNormalTexture( UTexture* Texture )
+	{
 		if( Texture )
 		{
 			if( Texture->CompressionSettings == TC_Normalmap || Texture->CompressionSettings == TC_NormalmapAlpha
@@ -1697,6 +1784,19 @@ public:
 			}
 		}
 		return FALSE;
+	}
+
+	/** Whether a read is of a normal map, as far as the uses noted so far and the texture tell, noting no use. */
+	UBOOL ReadsNormalMap( const FTexRead& Read ) const
+	{
+		for( INT Index=0; Index<TextureUses.Num(); Index++ )
+		{
+			if( TextureUses(Index).Parameter == Read.Parameter && (Read.Parameter != NAME_None || TextureUses(Index).Texture == Read.Texture) )
+			{
+				return (TextureUses(Index).Uses & STU_Normal) || IsNormalTexture(Read.Texture);
+			}
+		}
+		return IsNormalTexture(Read.Texture);
 	}
 
 	/** A texture the material reads only through single channels. */
