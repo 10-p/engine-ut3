@@ -8824,14 +8824,32 @@ default. What a texture may be shown as is still decided by the default. The cen
 (`instance_texture_values`; a texture imported from another package is looked up as that package's own objects are
 read, without its name).
 
-Census: 10 retail descriptions change and 7 of the mods'; the counters stay 0, 0 and 0, the rules' counts the same.
-The Necris branch, (0, 0, 0) -> (0.217, 0.247, 0.251) x the multiplier: `MI_CH_All_Necris_Base`, its `BioDeath`
-instance and the cinematic `FBody01`/`FHead01` instances, in their packages and their copies; the census skips an
-instance made from another package's instance, which most Necris instances are (a scratch census that follows them
-counts 116 Necris instances changed, all alike: bodies, heads, helmets, add-ons, shoulder pads, face masks, the
-first-person arms). `LT_Confrontation`'s liquids, whose emissive is times a cube at its mean: the instance's cube,
-(0.273, 0.284, 0.275) -> (0.127, 0.141, 0.2) and (0.156, 0.138, 0.145); in the mods the same liquid's copies
-(KaMi_XText's confrontation materials, `Water`, `confrontationwater_INST`).
+Census (it follows an instance's parents through other packages, "The census through other packages' instances"):
+120 retail descriptions change and 7 of the mods'; the counters stay 0, 0 and 0, the rules' counts the same. The
+Necris branch, (0, 0, 0) -> (0.217, 0.247, 0.251) x the multiplier, in all 116 Necris instances alike (bodies, heads,
+helmets, add-ons, shoulder pads, face masks, the first-person arms, `MI_CH_All_Necris_Base` and its `BioDeath`
+instance). `LT_Confrontation`'s liquids, whose emissive is times a cube at its mean: the instance's cube,
+(0.273, 0.284, 0.275) -> (0.127, 0.141, 0.2) and (0.156, 0.138, 0.145), and the water sheet the same cube's mean; in
+the mods the same liquid's copies (KaMi_XText's confrontation materials, `Water`, `confrontationwater_INST`).
+
+A/B at 1280x720 against UT3GL and c0fc02a9 (a Necris bot on CTF-Coret, frozen in view by `PlayersOnly`; the bots join
+the team the player is not on). Red Akasha, in the same pose in both builds: her armour, white in c0fc02a9, is the
+env map's mean times the team's multiplier, a light blue-grey with its red lights; the body's distance to UT3GL
+47.0 -> 39.3 (UT3GL's armour is darker still: its reflection shows the cube's dark parts). Blue Akasha alike (light
+blue-grey; UT3GL navy). WAR-Confrontation's river: its sheet is darker and no bluer (37, 35, 34 -> 36, 33, 33 against
+UT3GL's blue 43, 40, 45; distance 13.7 -> 14.8): the cube the instance sets is darker on average than the default,
+and UT3GL reflects its bright part there. Seen from high above, neither build draws the river's sheet; UT3GL does.
+The bio rifle's glob, the sniper rifle's lens, the ring at A7 and the health vials draw as at the round's other fixes
+(glob 400 ms: black 4.1%, distance 177.2 -> 177.3). The held weapons' brightness differs by up to a tenth between
+boots of one build (the sniper rifle 29.2 and 32.4 in two boots of this one): the light environment's state, not the
+materials, whose descriptions are the same.
+
+Sweep (86 views on 16 maps against the same UT3GL captures): against the round's other fixes, every view within 0.1
+of its distance but three whose scene moved: DM-Arsenal V4 (+3.96, its movers stand elsewhere), DM-Sanctuary V1
+(-0.17, likewise) and Tokyo Trainwreck's V5 (+5.19, a newspaper blowing past the camera; its last panel is black as
+before). Without Arsenal V4 and Tokyo V5, black 0.193% -> 0.193%, distance 18.855 -> 18.855; against c0fc02a9
+0.189% -> 0.193% and 19.080 -> 18.855. The decided surfaces keep their rules and descriptions (no description
+changes on the sweep's maps): A4's water 36.2 -> 36.4 with the held weapon, S5 36.4, S6 13.8 -> 13.7.
 
 ## The census through other packages' instances
 
