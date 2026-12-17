@@ -8985,6 +8985,42 @@ those, and a compile writes the map anew. It runs at load only: 0.48 ms for the 
 the Linux build. With it, 180 `obj refs` over 6 boots of the CTF-Lime case (three on each build), 20 over 2 boots of the
 DM-Deck one and 20 on the Linux build passed; its diagnostic build on Linux met no pointer that was no object.
 
+## A cinematic after the page's loading movie: its text, and the game's sound under a movie
+
+Reported in the page: a new campaign's intro played with "Mission Selection" over it and the mission selection's music
+under it; when the page lost the focus the movie's own sound stopped and the music went on.
+
+- The text. `UTGameViewportClient.DrawTransition` adds the loading screen's overlays to the movie player in the frame
+  `LoadMap` draws before `PlayLoadMapMovie`, and the stop of an engine movie empties them (`StopCurrentAndPlayNext`).
+  Retail's player does the same: the demo's `UT3Demo.exe` (11 October 2007, the only Epic binary of the game here)
+  empties the overlays' array (44-byte entries at the player's 0xAC) in that function, at 0x490CB7. The page's
+  loading movie ended in `GameThreadStopMovie`'s page branch, which left them, so the next movie the engine played
+  itself drew the last load's text over every frame: the campaign's cinematics, which the mission selection map plays
+  right after its load (`AUTMissionGRI::PlayBinkMovie` stops the page's movie and starts the cinematic), and any
+  `MOVIETEST`. Only the first such movie: its own stop empties them. A load whose movie the page did not have yet
+  kept them the same way. Both now drop them, and the player names the text it draws over a movie of its own when
+  the movie starts (`Movie: <name> has the text "...", "..." over it`).
+- Checked in the page (headless Chromium on the GPU, a new campaign opened from the menu): before, the intro's frames
+  1.5 to 9 s in had "Mission Selection" over the movie; after, six frames 1.5 s apart show the movie alone and the
+  player names no text over it. The page's loading movie still has the load's text through the load, and the text
+  goes with it (`load-movie`).
+- The sound. Retail's player silences the game while a movie plays: `UT3Demo.exe` sets `GGlobalAudioMultiplier`
+  (UnAudio.cpp's global that every sound group's volume is multiplied by, `UAudioComponent::UpdateWaveInstances`;
+  read there at 0x615056) to 0 when it opens a movie with its sound (0x491A6C) and back to 1 when the last movie
+  ends and nothing follows (0x490D4B). Our player never set it. It does now, for its own movies and for the page's
+  loading movies (the engine's movies too), with a line each way (`Movie: the game's sound is silent while it plays`,
+  `... is heard again`). The game's sounds play on unheard and are heard again where they are.
+- Focus. `SDL2Viewport` mutes the movie on a focus loss (`GFullScreenMovie->Mute`), as `WinViewport` does on
+  `WM_KILLFOCUS` (retail logs "Mute bink movie"); the game's own sound has no focus rule: `OnLostFocusPause` pauses a
+  match only with `[Engine.Engine] bPauseOnLossOfFocus`, False in `BaseEngine.ini`. Under retail's movie the game was
+  silent already, so a focus loss silenced everything; ours went on playing the music. Retail's unmute also sets the
+  multiplier back to 1 while the movie still plays (0x48CD1E): after a focus round trip the game is heard under the
+  movie again. Not copied: the game stays silent until the movie ends.
+- Checked in the same runs: before, the mission selection's music (`A_Music.Music.UT2007MissionBriefingCue`, on the
+  mission player controller's audio component) had a volume multiplier of 0.081 under the intro, its playback time
+  going from 21.2 to 29.1 s; after, 0 under the intro (5.3 to 18.3 s), the game heard again when the tutorial after it
+  ends, and the next level's sounds playing at their volume. The startup logos, `-nomovie` and the audio unit pass.
+
 ## The four outliers: one minus a scaled read, a clamp at its mean, a blend branch's mask, the terrain's light
 
 The sweep's four worst views after the three rules: ShangriLa V5 (yellow floor tiles), Sandstorm V1 (a black pool on a
