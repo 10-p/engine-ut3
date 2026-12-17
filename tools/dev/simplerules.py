@@ -151,21 +151,22 @@ class Material:
             return max([1] + [self.width(v['Expression'], depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression')])
         return 1
 
-    def evaluate(self, idx, depth=0):
-        """A uniform or flat subtree's value with the parameters' defaults (four components)."""
+    def evaluate(self, idx, depth=0, defaults=False):
+        """A uniform or flat subtree's value with the parameters' defaults (four components); defaults: the expressions'
+        own defaults, as the engine's Evaluate takes them, not an instance's values."""
         if idx <= 0 or depth > 40: return [0.0] * 4
         cls, p = self.expr(idx)
         def inp(name, default=0.0):
             e, m = self.follow(p.get(name))
             if not e: return [default] * 4
-            v = self.evaluate(e, depth + 1)
+            v = self.evaluate(e, depth + 1, defaults)
             return select_value(v, m)
         if cls == 'Constant': return [p.get('R', 0.0)] * 4
         if cls == 'Constant2Vector': return [p.get('R', 0.0), p.get('G', 0.0), 0.0, 0.0]
         if cls == 'Constant3Vector': return [p.get('R', 0.0), p.get('G', 0.0), p.get('B', 0.0), 0.0]
         if cls == 'Constant4Vector': return [p.get('R', 0.0), p.get('G', 0.0), p.get('B', 0.0), p.get('A', 0.0)]
-        if cls == 'ScalarParameter': return [self.world.scalar_value(self, p)] * 4
-        if cls == 'VectorParameter': return list(self.world.vector_value(self, p))
+        if cls == 'ScalarParameter': return [p.get('DefaultValue', 0.0) if defaults else self.world.scalar_value(self, p)] * 4
+        if cls == 'VectorParameter': return list(p.get('DefaultValue', (0.0, 0.0, 0.0, 0.0)) if defaults else self.world.vector_value(self, p))
         if cls == 'MeshEmitterVertexColor': return [1.0] * 4       # (a vector parameter the emitter sets, white by default)
         if cls == 'Time': return [0.0] * 4
         if cls == 'StaticSwitchParameter': return inp('A' if self.switch_value(p) else 'B')
@@ -186,6 +187,15 @@ class Material:
             return [f(v) for v in x]
         if cls == 'AppendVector': return (a[:1] + b)[:4] if True else a
         return [0.5] * 4
+
+    def scale_of(self, t):
+        """ScaleOf: a term's constants times its live values at their defaults (one for those that read the time)."""
+        k = list(t.const[:3])
+        for _, idx, ch in t.live:
+            if self.reads_time(idx): continue
+            x = self.evaluate(idx, defaults=True)
+            k = [c * (x[ch] if ch < 4 else x[i]) for i, c in enumerate(k)]
+        return k
 
     # ---- the reducer: one rule per expression class
     def reduce(self, inp, role, depth=0):
@@ -216,14 +226,14 @@ class Material:
         if cls == 'Add': return add(r('A'), r('B'), off=self.zero_by_default, light=self.drawn_light if role in ('diffuse', 'emissive', 'glow') else None)
         if cls == 'Subtract':
             a, b = r('A'), r('B')
-            if a is not None and a.flat and not a.live and all(abs(c - 1.0) < 1e-6 for c in a.const[:3]): return oneminus(b)
+            if a is not None and a.flat and not a.live and all(abs(c - 1.0) < 1e-6 for c in a.const[:3]): return oneminus(b, self)
             return add(a, b, prefer_first=True, off=self.zero_by_default)
         if cls == 'Divide':
             a, b = r('A'), r('B')
             if b is not None and b.flat and not b.live: a = a.copy() if a else zero_term(); a.const = [x / (y if abs(y) > 1e-6 else 1.0) for x, y in zip(a.const, b.const)]; return a
             return a or zero_term()
         if cls == 'LinearInterpolate': return self.lerp(p, role, depth)
-        if cls == 'OneMinus': return oneminus(r('Input'))
+        if cls == 'OneMinus': return oneminus(r('Input'), self)
         if cls == 'Desaturation':
             # (fully desaturated, by default or by a constant: the luminance; else the colour)
             t = r('Input'); percent = r('Percent')
@@ -243,8 +253,23 @@ class Material:
                 lo_t = r('Min') if p.get('Min') else None; hi_t = r('Max') if p.get('Max') else None
                 lo = lo_t.const[0] if lo_t is not None and lo_t.flat and not lo_t.live else -1e30
                 hi = hi_t.const[0] if hi_t is not None and hi_t.flat and not hi_t.live else 1e30
+            colour = role in ('diffuse', 'emissive', 'glow'); past = False
+            if (colour or role in ('alpha', 'opacity')) and lo > -1e29 and hi < 1e29 and t.tex is not None and t.blend is None and \
+                    t.cube is None and t.vcol is None and not (t.scene or t.geometry or t.unknown or t.viewdep or t.fresnel or t.depthfade):
+                # (the read's mean, times its mask's and its scale: its constants and live values at their defaults)
+                k = self.scale_of(t); mean = read_mean_colour(t.tex); mm = read_mean(t.mask) if t.mask is not None else 1.0
+                span = hi - lo; scaled = [c * x * mm for c, x in zip(k, mean)]
+                far = all(v <= lo - span or v >= hi + span for v in scaled)
+                past = max(abs(x) for x in k) >= 4.0 * span and ((colour and lo > 0.0) or far)
             if t.flat and not t.live:
                 t = t.copy(); t.const = [min(max(c, lo), hi) for c in t.const]; t.zero = all(abs(c) < 1e-6 for c in t.const[:3])
+            elif past:
+                # (a read scaled at least four times the bounds' span: a colour's modulation the programs cannot clamp,
+                # or a read whose mean lies a span past a bound, at that bound almost everywhere: the clamped value
+                # at the read's mean)
+                flat = Term(); flat.const = [min(max(v, lo), hi) for v in scaled]; flat.const.append(flat.const[0])
+                flat.zero = all(abs(c) < 1e-6 for c in flat.const[:3]); flat.dropped.append(repr(t) + ' at its mean, clamped')
+                return flat
             elif role in ('diffuse', 'emissive', 'glow') and lo > 0.0 and (t.tex is not None or t.mask is not None) and \
                     t.blend is None and t.vcol is None and not (t.scene or t.depthfade or t.fresnel or t.geometry or t.viewdep):
                 # (a texture's term held above zero in a colour modulates it, it draws no shape: one, within the bounds;
@@ -294,7 +319,7 @@ class Material:
             pick = (a if score(a, role) >= score(b, role) else b).copy(); pick.viewdep = True
             return pick
         if a.zero: return multiply(b, alpha, role)
-        if b.zero: return multiply(a, oneminus(alpha), role)
+        if b.zero: return multiply(a, oneminus(alpha, self), role)
         if alpha.flat and steady:
             # (a factor of parameters that is 0 or 1 by default: the term it picks, as most draws see it)
             d = self.default_value(alpha)
@@ -622,6 +647,12 @@ def opacity_read_mean(t):
     """OpacityReadMean: an opacity's read's mean, a colour read by its red channel."""
     return read_mean(t.with_channel(0) if t.channel == RGB else t)
 
+def read_mean_colour(t):
+    """ReadMeanColour: a colour read's mean per channel (a half where the texture was not seen), else its value's."""
+    mean = texture_mean(t.value) if t.channel == RGB else None
+    if mean: return [(1.0 - x if t.oneminus else x) + t.offset for x in mean]
+    return [0.5] * 3 if t.channel == RGB else [read_mean(t)] * 3
+
 def read_mean(t):
     """A read's mean value as the texture was seen (a half where it was not), its one minus and offset taken."""
     mean = texture_mean(t.value)
@@ -699,13 +730,18 @@ def add(a, b, prefer_first=False, off=lambda t: False, light=None):
     if prefer_first and score(a, 'diffuse') >= score(b, 'diffuse') - 20: d = a.copy(); d.dropped.append(repr(b)); return d
     return dominant([a, b], 'diffuse')
 
-def oneminus(t):
+def oneminus(t, m=None):
     if t is None: return None
     t = t.copy()
     if t.flat and not t.live: t.const = [1.0 - c for c in t.const]; t.zero = all(abs(c) < 1e-6 for c in t.const[:3]); return t
     if t.tex is not None:
-        # (one minus (read + offset) is one minus the read, less the offset)
-        t.tex = t.tex.with_channel(t.tex.channel); t.tex.oneminus = not t.tex.oneminus; t.tex.offset = -t.tex.offset
+        # (one minus (read + offset) is one minus the read, less the offset; one minus k times a read is k times one
+        # minus the read, less one less 1/k: k, the constants and live values at their defaults, stays outside)
+        k = m.scale_of(t) if m is not None else [1.0] * 3
+        scaled = t.mask is None and abs(k[0]) > 1e-4 and abs(k[0] - 1.0) > 1e-4 and \
+            abs(k[1] - k[0]) <= 1e-3 * abs(k[0]) and abs(k[2] - k[0]) <= 1e-3 * abs(k[0])
+        t.tex = t.tex.with_channel(t.tex.channel); t.tex.oneminus = not t.tex.oneminus
+        t.tex.offset = -t.tex.offset + (1.0 / k[0] - 1.0 if scaled else 0.0)
     return t
 
 # ---------------------------------------------------------------------------------------------------------------

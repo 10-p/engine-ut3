@@ -871,10 +871,42 @@ public:
 				Low = (!L.bNone && L.IsFlat() && !L.NumLive) ? L.Const[0] : -BIG_NUMBER;
 				High = (!H.bNone && H.IsFlat() && !H.NumLive) ? H.Const[0] : BIG_NUMBER;
 			}
+			const UBOOL bColour = Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow;
+			FLOAT Scaled[3] = { 0.0f, 0.0f, 0.0f };
+			UBOOL bScaledPast = FALSE;
+			if( (bColour || Role == SRO_Alpha || Role == SRO_Opacity) && Low > -BIG_NUMBER && High < BIG_NUMBER && T.Tex.Sample && !T.IsBlend()
+				&& !T.Cube.Sample && T.VertexColor < 0 && !T.bScene && !T.bGeometry && !T.bUnknown && !T.bViewDependent && !T.bFresnel && !T.bDepthFade )
+			{
+				// (the read's mean, times its mask's and its scale: its constants and live values at their defaults)
+				FLOAT K[3], Mean[3];
+				ScaleOf( T, K );
+				ReadMeanColour( T.Tex, Mean );
+				const FLOAT MaskMean = T.Mask.Sample ? ReadMean( T.Mask ) : 1.0f;
+				const FLOAT Span = High - Low;
+				UBOOL bFarPast = TRUE;
+				for( INT C=0; C<3; C++ )
+				{
+					Scaled[C] = K[C] * Mean[C] * MaskMean;
+					bFarPast = bFarPast && (Scaled[C] <= Low - Span || Scaled[C] >= High + Span);
+				}
+				bScaledPast = Max( Max(Abs(K[0]),Abs(K[1])), Abs(K[2]) ) >= 4.0f * Span && ((bColour && Low > 0.0f) || bFarPast);
+			}
 			if( T.IsFlat() && !T.NumLive )
 			{
 				for( INT C=0; C<4; C++ ) { T.Const[C] = Clamp( T.Const[C], Low, High ); }
 				T.bZero = Abs(T.Const[0]) < 1e-6f && Abs(T.Const[1]) < 1e-6f && Abs(T.Const[2]) < 1e-6f;
+			}
+			else if( bScaledPast )
+			{
+				// (a read scaled at least four times the bounds' span: a colour's modulation the programs cannot clamp,
+				// or a read whose mean lies a span past a bound, at that bound almost everywhere: the clamped value
+				// at the read's mean)
+				FTerm Flat;
+				for( INT C=0; C<3; C++ ) { Flat.Const[C] = Clamp( Scaled[C], Low, High ); }
+				Flat.Const[3] = Flat.Const[0];
+				Flat.bZero = Abs(Flat.Const[0]) < 1e-6f && Abs(Flat.Const[1]) < 1e-6f && Abs(Flat.Const[2]) < 1e-6f;
+				Flat.Drop( Describe(T) + TEXT(" at its mean, clamped") );
+				return Flat;
 			}
 			else if( (Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow) && Low > 0.0f && (T.Tex.Sample || T.Mask.Sample)
 				&& !T.IsBlend() && T.VertexColor < 0 && !T.bScene && !T.bDepthFade && !T.bFresnel && !T.bGeometry && !T.bViewDependent )
@@ -1823,11 +1855,44 @@ public:
 		}
 		if( T.Tex.Sample )
 		{
-			// (one minus (read + offset) is one minus the read, less the offset)
+			// (one minus (read + offset) is one minus the read, less the offset; one minus k times a read is k times
+			// one minus the read, less one less 1/k: k, the constants and live values at their defaults, stays outside)
+			FLOAT K[3];
+			ScaleOf( T, K );
+			const UBOOL bScaled = !T.Mask.Sample && Abs(K[0]) > 1e-4f && Abs(K[0] - 1.0f) > 1e-4f
+				&& Abs(K[1] - K[0]) <= 1e-3f * Abs(K[0]) && Abs(K[2] - K[0]) <= 1e-3f * Abs(K[0]);
 			T.Tex.bOneMinus = !T.Tex.bOneMinus;
-			T.Tex.Offset = -T.Tex.Offset;
+			T.Tex.Offset = -T.Tex.Offset + (bScaled ? 1.0f / K[0] - 1.0f : 0.0f);
 		}
 		return T;
+	}
+
+	/** A term's scale: its constants times its live values at their defaults (one for those that read the time). */
+	void ScaleOf( const FTerm& T, FLOAT Out[3] )
+	{
+		for( INT C=0; C<3; C++ ) { Out[C] = T.Const[C]; }
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			if( ReadsTime( T.Live[Index].Expression ) )
+			{
+				continue;
+			}
+			FLOAT Live[4];
+			Evaluate( T.Live[Index].Expression, FALSE, Live );
+			const BYTE Channel = T.Live[Index].Channel;
+			for( INT C=0; C<3; C++ ) { Out[C] *= Channel < 4 ? Live[Channel] : Live[C]; }
+		}
+	}
+
+	/** A read's mean colour: a colour read's per channel (a half where the texture was not seen), else its value's. */
+	static void ReadMeanColour( const FTexRead& Read, FLOAT Out[3] )
+	{
+		if( Read.Channel == SCH_Rgb && TextureMean(Read.Value,Out) )
+		{
+			for( INT C=0; C<3; C++ ) { Out[C] = (Read.bOneMinus ? 1.0f - Out[C] : Out[C]) + Read.Offset; }
+			return;
+		}
+		Out[0] = Out[1] = Out[2] = Read.Channel == SCH_Rgb ? 0.5f : ReadMean( Read );
 	}
 
 	/*-------------------------------------------------------------------------

@@ -103,8 +103,13 @@ the mobile samplers at the texture units the engine bound.
     are is kept (a repeated, stretched or moving one is a detail). A blend factor that follows the view's
     direction (a fresnel rim among them) is no constant: the branch the score likes is drawn, marked as changing
     with the view; so is a texture read at coordinates computed from the view's direction (a side light by the
-    view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped; a
-    texture's term a colour clamps above zero is a modulation the programs cannot bound, drawn as one. Of a sum,
+    view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped. A read
+    scaled at least four times the bounds' span (its scale: the constants and live values at their defaults) is
+    the clamped value at its mean, its mask's mean too, where it is a colour's modulation (held above zero) or its
+    mean lies a span past a bound (at that bound almost everywhere; the programs clamp a factor or an opacity to
+    zero and one themselves); a texture's term a colour clamps above zero otherwise is a modulation the programs
+    cannot bound, drawn as one. One minus k times a read keeps k outside: k times one minus the read, less one
+    less 1/k. Of a sum,
     a term a parameter scales by zero by default is left out (a colour the material adds only when it is set); of
     a colour's or an emissive's sum, a term the programs draw dark for their cap (its constant capped for a texture
     they do not draw) gives way to a texture's term that carries four times its light (its mean light as drawn:
