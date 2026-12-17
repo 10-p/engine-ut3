@@ -33,6 +33,9 @@ extern "C"
 #include "UnCodecs.h"
 #include "LibavMovie.h"
 
+/** The volume of every sound of a sound group is scaled by it (UnAudio.cpp): 0 while a movie plays. */
+extern FLOAT GGlobalAudioMultiplier;
+
 /** Seconds of sound kept queued on the audio device ahead of what plays. */
 #define LIBAV_SOUND_AHEAD	0.5
 /** Video packets kept waiting at most while the sound reads ahead. */
@@ -904,7 +907,7 @@ public:
 	:	FFullScreenMovieSupport( TRUE ), bUseSound(bInUseSound), CurrentFrame(-1), Movie(NULL), Viewport(NULL),
 		AudioDevice(NULL), EffectsVolume(0.7f), VoiceVolume(0.7f), bSkippable(FALSE), bMuted(FALSE), StartupStep(-1),
 		bWaitingForEndOfRequiredMovies(FALSE), UploadedRevision(-1), LastDrawTime(0.0), LastSizeX(0), LastSizeY(0),
-		bRedraw(FALSE), bPageMovie(FALSE), bPageStopPending(FALSE)
+		bRedraw(FALSE), bGameSilenced(FALSE), bPageMovie(FALSE), bPageStopPending(FALSE)
 	{
 		MovieFinishEvent = GSynchronizeFactory->CreateSynchEvent( TRUE );
 		MovieFinishEvent->Trigger();
@@ -1010,10 +1013,16 @@ public:
 	{
 		if( bPageMovie )
 		{
-			// the page hides its movie at the next frame, once this one of the game's has reached the screen
+			// the page hides its movie at the next frame, once this one of the game's has reached the screen; its text
+			// and the game's silence end with it, as an engine movie's (StopCurrentAndPlayNext, Finish)
 			bPageMovie = FALSE;
 			bPageStopPending = TRUE;
 			debugf( NAME_Log, TEXT("Movie: %s ends; the game draws again"), *GameThreadMovieName );
+			ENQUEUE_UNIQUE_RENDER_COMMAND_ONEPARAMETER( LibavPageMovieEnds, FFullScreenMovieLibav*, Player, this,
+			{
+				Player->Overlays.Empty();
+				Player->SilenceGame( FALSE );
+			});
 			FViewport::SetGameRenderingEnabled( TRUE );
 			MovieFinishEvent->Trigger();
 			return;
@@ -1089,7 +1098,9 @@ public:
 		const FString Path = LocateMovie( Name );
 		if( Path.Len() == 0 || !GLibavPageMovies.Play( *Path ) )
 		{
+			// (the loading screen's text was added for this movie: no later movie shows it)
 			debugf( NAME_Log, TEXT("Movie: the page has no %s to show; the map loads without it"), *Name );
+			GameThreadRemoveAllOverlays();
 			return FALSE;
 		}
 		// as GameThreadPrepare, the game draws nothing while the movie shows, unless the renderer has it draw on under
@@ -1099,6 +1110,13 @@ public:
 		bPageStopPending = FALSE;
 		FViewport::SetGameRenderingEnabled( GRHIDrawUnderPageMovie );
 		MovieFinishEvent->Reset();
+		if( bUseSound && GEngine->Client && GEngine->Client->GetAudioDevice() )
+		{
+			ENQUEUE_UNIQUE_RENDER_COMMAND_ONEPARAMETER( LibavPageMovieSilence, FFullScreenMovieLibav*, Player, this,
+			{
+				Player->SilenceGame( TRUE );
+			});
+		}
 		debugf( NAME_Log, TEXT("Movie: %s plays in the page, silent%s"), *Path,
 			GRHIDrawUnderPageMovie ? TEXT(", the game drawing under it") : TEXT("") );
 		GameThreadShowPageOverlays( Path );
@@ -1230,9 +1248,21 @@ private:
 	DOUBLE					LastDrawTime;
 	UINT					LastSizeX, LastSizeY;
 	UBOOL					bRedraw;
+	UBOOL					bGameSilenced;
 	FString					ShownSubtitle;
 
 	static FString LocateMovie( const FString& Name ) { return LibavLocateMovie( Name ); }
+
+	/** The overlays' texts, quoted, for the log. */
+	FString OverlayTexts() const
+	{
+		FString Texts;
+		for( INT i = 0; i < Overlays.Num(); i++ )
+		{
+			Texts += FString::Printf( TEXT("%s\"%s\""), Texts.Len() ? TEXT(", ") : TEXT(""), *Overlays(i).Text );
+		}
+		return Texts;
+	}
 
 	/** In a page: the page fetches the loading movies now, so that a map's load finds its movie on the device. */
 	void PreparePageMovies()
@@ -1304,8 +1334,16 @@ private:
 			return FALSE;
 		}
 		Movie->SetMuted( bMuted );
+		if( AudioDevice )
+		{
+			SilenceGame( TRUE );
+		}
 		MovieName = Params.Name;
 		bSkippable = Params.bSkippable;
+		if( Overlays.Num() )
+		{
+			debugf( NAME_Log, TEXT("Movie: %s has the text %s over it"), *MovieName, *OverlayTexts() );
+		}
 		LoadSubtitles( Params.Path );
 		UploadedRevision = -1;
 		bRedraw = TRUE;
@@ -1389,8 +1427,23 @@ private:
 		CloseMovie();
 		StartupStep = -1;
 		bWaitingForEndOfRequiredMovies = FALSE;
+		SilenceGame( FALSE );
 		FViewport::SetGameRenderingEnabled( TRUE );
 		MovieFinishEvent->Trigger();
+	}
+
+	/**
+	 * Retail's player: every sound of the game's sound groups is silent while a movie plays (GGlobalAudioMultiplier),
+	 * playing on unheard, and is heard again when the last movie ends.
+	 */
+	void SilenceGame( UBOOL bSilence )
+	{
+		if( bSilence != bGameSilenced )
+		{
+			GGlobalAudioMultiplier = bSilence ? 0.f : 1.f;
+			bGameSilenced = bSilence;
+			debugf( NAME_Log, TEXT("Movie: the game's sound %s"), bSilence ? TEXT("is silent while it plays") : TEXT("is heard again") );
+		}
 	}
 
 	void LoadSubtitles( const FString& Path )
@@ -1751,11 +1804,7 @@ private:
 		{
 			GLibavPageMovies.Overlay( &Picture.RGBA(0), Picture.Width, Picture.Height, Picture.X, Picture.Y, Picture.FrameWidth, Picture.FrameHeight );
 		}
-		FString Texts;
-		for( INT i = 0; i < Overlays.Num(); i++ )
-		{
-			Texts += FString::Printf( TEXT("%s\"%s\""), Texts.Len() ? TEXT(", ") : TEXT(""), *Overlays(i).Text );
-		}
+		const FString Texts = OverlayTexts();
 		debugf( NAME_Log, TEXT("Movie: over it %s, %ix%i at %i,%i of %ix%i, in %.1f ms"), Texts.Len() ? *Texts : TEXT("nothing"),
 			Picture.Width, Picture.Height, Picture.X, Picture.Y, Picture.FrameWidth, Picture.FrameHeight, (appSeconds() - StartTime) * 1000.0 );
 	}
