@@ -1000,6 +1000,19 @@ void UMaterial::Serialize(FArchive& Ar)
 	{
 		MaterialResources[MSP_SM2]->Serialize(Ar);
 	}
+
+	if (Ar.IsLoading())
+	{
+		// A package's texture dependency lengths can name expressions the material no longer has: nothing else holds
+		// those, so the garbage collector frees them, and the lengths would point at freed memory.
+		for (INT PlatformIndex = 0; PlatformIndex < MSP_MAX; PlatformIndex++)
+		{
+			if (MaterialResources[PlatformIndex])
+			{
+				MaterialResources[PlatformIndex]->RemoveExpressionsNotIn(Expressions);
+			}
+		}
+	}
 }
 
 void UMaterial::PostLoad()

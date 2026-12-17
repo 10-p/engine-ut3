@@ -8951,3 +8951,36 @@ plan view; 76.6 -> 63.3 in a second capture of the same view, the sprites random
 19.190, all of the black in DM-Arsenal V4's movers; without the three moving views 0.190% -> 0.190% and 18.942 ->
 18.907, no view farther by more than 0.1. S5's waterfalls are fainter (40.7 -> 39.0, nearer UT3GL's); its river
 sheet, A4, S6, O1, O3, Tokyo V5 and the weapons' light are as before.
+
+## `obj refs` and the expressions a material's texture dependency lengths outlive
+
+`obj refs class=<Class> name=<Object>` (`UObject::OutputReferencers`, then `FArchiveTraceRoute::FindShortestRootPath`)
+trapped in the page at a call through a bad function pointer: "null function", "table index is out of bounds", or
+"memory access out of bounds" in `UClass::SerializeDefaultObject` under it. On CTF-Lime with `-FIXEDSEED`, whose player
+is RuneStorm's custom character Cx_Savior, the first `obj refs` after the world came up trapped on 5 boots of 5, on the
+shipping build and on the `wasm` one; without `-FIXEDSEED` 15 of 15 passed. On DM-Deck with five bots and `obj gc`
+before each, the shipping build trapped on 2 boots of 2 (at the first `obj refs` and the third). The Linux build crashed
+the same way (SIGSEGV in `GenerateObjectGraph`, in `SerializeDefaultObject`, or a jump to a heap address) on 4 runs of
+4: DM-Deck, an exec file with `obj gc` and `obj refs`.
+
+The trace route serializes every rooted object and every object it is handed: a pointer it has not met that reads as
+tagged (`RF_TagExp`) is serialized in turn. The pointers that were no object came from one place, a material's native
+serialization: `FMaterial::TextureDependencyLengthMap`, expression to texture dependency length, written by the material
+compiler and read by the material editor alone. A package keeps the map of the material's last compile, so an expression
+deleted after it is still named there and saved with the package, though the material's `Expressions` no longer lists
+it. Loaded, the map is all that holds it, and the garbage collector does not see the map: the first collection frees the
+expression and the map names freed memory. What that memory holds by then decides whether the trace route serializes it.
+
+A diagnostic build counted it. Keys outside their material's `Expressions` at load: on CTF-Lime 7 of
+`CH_Cx_Savior.M_CH_Cx_Savior_MainBase`'s 188; on DM-Deck with five bots 62 in 5 of 443 materials, the shock rifle's
+three (their SM2 resource; a startup package, never collected), `LT_Floors.M_LT_Floors_BSP_Master` (2) and the custom
+character `CH_Cx_Skeleton.M_CH_Skeleton_MainBase` (8). The trace route met 6 and 7 pointers that were no object on
+CTF-Lime (two runs) and, after `obj gc`, 9 on DM-Deck, all of them those keys: freed expressions whose memory still held
+their class, outer and name (`MaterialExpressionConstant_9`, flagged unreachable, begin- and finish-destroyed), or other
+data by then. The Linux build met the same two of `M_LT_Floors_BSP_Master`.
+
+`UMaterial::Serialize` now drops, when it loads, the lengths of expressions that are not in the material's `Expressions`
+(`FMaterial::RemoveExpressionsNotIn`): the material editor reads the lengths of the expressions it shows, which are
+those, and a compile writes the map anew. It runs at load only: 0.48 ms for the first 400 materials of DM-Deck's load on
+the Linux build. With it, 180 `obj refs` over 6 boots of the CTF-Lime case (three on each build), 20 over 2 boots of the
+DM-Deck one and 20 on the Linux build passed; its diagnostic build on Linux met no pointer that was no object.

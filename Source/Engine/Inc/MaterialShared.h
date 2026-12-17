@@ -471,6 +471,9 @@ public:
 	 */
 	void RemoveExpressions();
 
+	/** Drops the texture dependency lengths of expressions that are not in Expressions. */
+	void RemoveExpressionsNotIn(const TArray<UMaterialExpression*>& Expressions);
+
 
 	// Material properties.
 	virtual INT CompileProperty(EMaterialShaderPlatform MatPlatform,EMaterialProperty Property,FMaterialCompiler* Compiler) const = 0;
