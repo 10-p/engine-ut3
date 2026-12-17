@@ -262,15 +262,17 @@ class Material:
                 # and live values at their defaults)
                 k = self.scale_of(t); mean = read_shader_mean(t.tex); mm = read_shader_mean(t.mask)[0] if t.mask is not None else 1.0
                 span = hi - lo; scaled = [c * x * mm for c, x in zip(k, mean)]
+                at = all(v <= lo or v >= hi for v in scaled)
                 far = all(v <= lo - span or v >= hi + span for v in scaled)
-                past = max(abs(x) for x in k) >= 4.0 * span and (role == 'diffuse' or (colour and lo > 0.0) or far)
+                past = max(abs(x) for x in k) >= 4.0 * span and ((role == 'diffuse' and lo <= 0.0) or (colour and lo > 0.0 and at) or far)
             if t.flat and not t.live:
                 t = t.copy(); t.const = [min(max(c, lo), hi) for c in t.const]; t.zero = all(abs(c) < 1e-6 for c in t.const[:3])
             elif past:
-                # (a read scaled at least four times the bounds' span: a diffuse colour's or another colour's held above
-                # zero, a modulation the programs cannot clamp; or a read whose mean lies a span past a bound, at that
-                # bound almost everywhere (an emissive's shape, a factor or an opacity, which the programs clamp
-                # themselves, otherwise stay): the clamped value at the read's mean)
+                # (a read scaled at least four times the bounds' span, at its mean: a diffuse colour's down to zero, which
+                # the programs cannot clamp and would draw saturated; a colour's held above zero where its mean holds it
+                # at a bound (else a modulation drawn as one, below); any other where its mean lies a span past a bound,
+                # at that bound almost everywhere (an emissive's shape, a factor or an opacity, which the programs
+                # clamp themselves, otherwise stay))
                 flat = Term(); flat.const = [min(max(v, lo), hi) for v in scaled]; flat.const.append(flat.const[0])
                 flat.zero = all(abs(c) < 1e-6 for c in flat.const[:3]); flat.dropped.append(repr(t) + ' at its mean, clamped')
                 return flat
@@ -695,6 +697,10 @@ def offset_sum(k, c):
     if all(abs(x - y) <= 1e-5 * max(1.0, abs(y)) for x, y in zip(t.const[:3], c.const[:3])): t.const = list(c.const)
     return t
 
+def constants_term(t):
+    """IsConstantsTerm: a term of constants and live values alone: no read, cube, blend, scene, direction or fade."""
+    return t.flat and t.cube is None and not (t.unknown or t.fresnel or t.viewdep or t.depthfade)
+
 def add(a, b, prefer_first=False, off=lambda t: False, light=None, scale=None):
     """a + b: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene;
     the scene added to a colour leaves the colour (flagged); a flat term plus a direction follows the view; a colour's
@@ -740,9 +746,9 @@ def add(a, b, prefer_first=False, off=lambda t: False, light=None, scale=None):
         for k, c in ((a, b), (b, a)):
             if offset_constant(k) and offset_channel(c): return offset_sum(k, c)
     if prefer_first and score(a, 'diffuse') >= score(b, 'diffuse') - 20: d = a.copy(); d.dropped.append(repr(b)); return d
-    if light is not None and scale is not None and a.flat and b.flat and not a.blend and not b.blend and (not a.live or not b.live):
-        # (a colour's two flat terms, one of constants alone that carries at least the other's light: their sum, the
-        # other's live values at their defaults)
+    if light is not None and scale is not None and constants_term(a) and constants_term(b) and (not a.live or not b.live):
+        # (a colour's two terms of constants and live values, one of constants alone that carries at least the other's
+        # light: their sum, the other's live values at their defaults)
         fixed, other = (a, b) if not a.live else (b, a)
         lf, lo = light(fixed), light(other)
         if lf is not None and lo is not None and lf >= lo:

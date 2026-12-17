@@ -106,10 +106,11 @@ the mobile samplers at the texture units the engine bound.
     view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped. A read
     scaled at least four times the bounds' span (its scale: the constants and live values at their defaults) is
     the clamped value at its mean, its mask's mean too, as the material's arithmetic sees them (textures seen, an
-    sRGB texture's colour decoded), where it is a diffuse colour's or another colour's held above zero (a
-    modulation the programs cannot clamp) or its mean lies a span past a bound (at that bound almost everywhere;
-    an emissive's shape stays, and the programs clamp a factor or an opacity to zero and one themselves); a
-    texture's term a colour clamps above zero otherwise is a modulation the programs cannot bound, drawn as one.
+    sRGB texture's colour decoded), where it is a diffuse colour's down to zero (which the programs cannot clamp
+    and would draw saturated), a colour's held above zero whose mean holds it at a bound, or any other whose mean
+    lies a span past a bound (at that bound almost everywhere; an emissive's shape stays, and the programs clamp a
+    factor or an opacity to zero and one themselves); a texture's term a colour clamps above zero otherwise is a
+    modulation the programs cannot bound, drawn as one.
     One minus k times a read keeps k outside: k times one minus the read, less one less 1/k. Of a sum,
     a term a parameter scales by zero by default is left out (a colour the material adds only when it is set); of
     a colour's or an emissive's sum, a term the programs draw dark for their cap (its constant capped for a texture
@@ -117,8 +118,9 @@ the mobile samplers at the texture units the engine bound.
     its constant and live values' defaults, at most full brightness where the programs cap it, times its
     texture's and its mask's means, a normal map's read none, both textures seen; dark is under a twentieth),
     so it is never drawn alone, black, where the sum glows; a term that follows the view gives way to one
-    that does not (a character's team glow before its side light); and of two flat terms, one of constants alone
-    that carries at least the other's light is the sum, the other's live values at their defaults.
+    that does not (a character's team glow before its side light); and of two terms of constants and live values
+    alone, one of constants alone that carries at least the other's light is the sum, the other's live values at
+    their defaults.
     A blend by a texture's channel times constants that never reach a half draws its first term; a blend by a
     texture's channel times that same channel is its second term times it (its first where one of them is one
     minus the channel), as where the channel is lit the blend is that term. A mesh emitter's

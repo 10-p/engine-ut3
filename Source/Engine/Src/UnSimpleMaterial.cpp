@@ -893,14 +893,15 @@ public:
 					ReadShaderMean( T.Mask, MaskMean );
 				}
 				const FLOAT Span = High - Low;
-				UBOOL bFarPast = TRUE;
+				UBOOL bAtBound = TRUE, bFarPast = TRUE;
 				for( INT C=0; C<3; C++ )
 				{
 					Scaled[C] = K[C] * Mean[C] * MaskMean[0];
+					bAtBound = bAtBound && (Scaled[C] <= Low || Scaled[C] >= High);
 					bFarPast = bFarPast && (Scaled[C] <= Low - Span || Scaled[C] >= High + Span);
 				}
 				bScaledPast = Max( Max(Abs(K[0]),Abs(K[1])), Abs(K[2]) ) >= 4.0f * Span
-					&& (Role == SRO_Diffuse || (bColour && Low > 0.0f) || bFarPast);
+					&& ((Role == SRO_Diffuse && Low <= 0.0f) || (bColour && Low > 0.0f && bAtBound) || bFarPast);
 			}
 			if( T.IsFlat() && !T.NumLive )
 			{
@@ -909,10 +910,11 @@ public:
 			}
 			else if( bScaledPast )
 			{
-				// (a read scaled at least four times the bounds' span: a diffuse colour's or another colour's held above
-				// zero, a modulation the programs cannot clamp; or a read whose mean lies a span past a bound, at that
-				// bound almost everywhere (an emissive's shape, a factor or an opacity, which the programs clamp
-				// themselves, otherwise stay): the clamped value at the read's mean)
+				// (a read scaled at least four times the bounds' span, at its mean: a diffuse colour's down to zero, which
+				// the programs cannot clamp and would draw saturated; a colour's held above zero where its mean holds it
+				// at a bound (else a modulation drawn as one, below); any other where its mean lies a span past a bound,
+				// at that bound almost everywhere (an emissive's shape, a factor or an opacity, which the programs
+				// clamp themselves, otherwise stay))
 				FTerm Flat;
 				for( INT C=0; C<3; C++ ) { Flat.Const[C] = Clamp( Scaled[C], Low, High ); }
 				Flat.Const[3] = Flat.Const[0];
@@ -1767,6 +1769,12 @@ public:
 	}
 
 	/** A + B: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a colour's term drawn dark for the programs' cap gives way to a texture's term that carries its light; a term that follows the view gives way to one that does not; a blend takes it in each branch; a constant plus a texture's channel is that channel offset (OffsetSum); else the dominant one. */
+	/** A term of constants and live values alone: no read, cube, blend, scene, direction or fade. */
+	static UBOOL IsConstantsTerm( const FTerm& T )
+	{
+		return T.IsFlat() && !T.Cube.Sample && !T.bUnknown && !T.bFresnel && !T.bViewDependent && !T.bDepthFade;
+	}
+
 	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst, INT Role )
 	{
 		if( A.bNone || A.bZero ) { return B; }
@@ -1848,10 +1856,11 @@ public:
 			T.Drop( Describe(B) );
 			return T;
 		}
-		if( (Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow) && !bPreferFirst && A.IsFlat() && B.IsFlat() && (!A.NumLive || !B.NumLive) )
+		if( (Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow) && !bPreferFirst && IsConstantsTerm(A) && IsConstantsTerm(B)
+			&& (!A.NumLive || !B.NumLive) )
 		{
-			// (a colour's two flat terms, one of constants alone that carries at least the other's light: their sum,
-			// the other's live values at their defaults)
+			// (a colour's two terms of constants and live values, one of constants alone that carries at least the
+			// other's light: their sum, the other's live values at their defaults)
 			const FTerm& Fixed = !A.NumLive ? A : B;
 			const FTerm& Other = !A.NumLive ? B : A;
 			const FLOAT FixedLight = DrawnLight(Fixed), OtherLight = DrawnLight(Other);
