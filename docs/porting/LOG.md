@@ -9021,7 +9021,7 @@ under it; when the page lost the focus the movie's own sound stopped and the mus
   going from 21.2 to 29.1 s; after, 0 under the intro (5.3 to 18.3 s), the game heard again when the tutorial after it
   ends, and the next level's sounds playing at their volume. The startup logos, `-nomovie` and the audio unit pass.
 
-## SimpleGL's programs: compiled in parallel, asked for ahead (in progress)
+## SimpleGL's programs: compiled in parallel, asked for ahead
 
 The owner: SimpleGL hitches when something appears for the first time (a weapon brought out or fired, a new area);
 UT3GL is slower but smooth. SimpleGL built each program at its first draw and read its compile and link status at
@@ -9074,7 +9074,32 @@ Where the programs asked for ahead come from, measured:
   same 20 runs give 2,045 pairs of 1,050 shaders and 506 programs; a level asks for its own (185 to 254 in the plays)
   while it loads. Without the map's own runs in the list its programs are covered at 88, 92, 95 and 69% (Tokyo's
   materials are its own). This is what is committed (`SimplePrograms.inl`, `GLCache/SimplePrograms.bin`,
-  `tools/dev/simpleprograms.py`); its hitch and load numbers are still to measure.
+  `tools/dev/simpleprograms.py`).
+
+The three side by side (bb0d2943 against f8a9cf39 and against the list of keys): each map's three runs started
+together, twice, on a machine loaded far past its 14 cores by every other job (load average 75 to 110), so that every
+run had hundreds of frames of 100 ms or more whatever it drew; what the programs did shows in the longest frames and in
+what the frames spent on programs. Before / by shader / list of keys, the two rounds:
+
+| | DM-Deck | WAR-Torlan | VCTF-Suspense (round 1) | Tokyo Trainwreck |
+|---|---|---|---|---|
+| the longest frame, s | 7.7, 8.6 / 1.5, 3.8 / 2.5, 3.2 | 12.8, 13.6 / 2.9, 2.6 / 3.0, 4.9 | 22.4 / 3.9 / 3.9 | 14.6, 11.5 / 7.5, 9.4 / 8.5, 5.8 |
+| frames of 1 s or more | 4, 7 / 3, 2 / 2, 2 | 5, 8 / 2, 3 / 2, 3 | 19 / 9 / 15 | 17, 9 / 8, 4 / 8, 4 |
+| ms of frames a program, mean | 83, 107 / 9, 16 / 10, 31 | 92, 118 / 6, 10 / 9, 17 | 232 / 59 / 77 | 116, 94 / 10, 8 / 15, 10 |
+| a draw without its program, p50, s | - / 0.2, 0.7 / 0.2, 0.6 | - / 2.1, 2.0 / 2.2, 4.4 | - / 4.3 / 3.8 | - / 3.1, 3.7 / 3.5, 1.5 |
+| the same, p90, s | - / 3.2, 4.0 / 3.6, 5.4 | - / 4.8, 5.8 / 6.1, 9.9 | - / 7.4 / 8.3 | - / 14.9, 11.2 / 18.6, 11.8 |
+| load, command line to the level up, s | 22.8, 36.0 / 32.3, 45.2 / 36.1, 50.4 | 23.1, 39.9 / 30.9, 47.5 / 39.1, 55.6 | 36.9 / 58.3 / 76.8 | 39.0, 23.6 / 55.9, 36.2 / 64.9, 58.0 |
+| of it, context to the level's load, s | 1.4, 3.0 / 9.0, 10.8 / 17.5, 27.2 | 1.7, 2.5 / 6.9, 10.5 / 18.6, 24.4 | 2.8 / 14.3 / 41.2 | 2.5, 1.9 / 13.2, 8.0 / 32.0, 32.2 |
+
+(Suspense's second round is left out: the memory reservations `bin/capped` gained that night started its three runs
+one after another.) Asked for ahead, a level's programs no longer stall it: the longest frames are a fifth to a half of
+before's (Tokyo's a half to four fifths), what the frames spend on a program a tenth to a quarter. By shader and by
+the list of keys do as well as each other there; by shader asks for 265 to 297 programs (the startup packages'
+shaders' and the level's; 128 to 163 of them drawn in the play) where the list asks for all 503, and its load is
+shorter by 4 to 22 s. On a machine this loaded, asking ahead by shader costs the load 8 to 21 s
+against before (context to the level's load: the programs of the startup packages' shaders and the level's, and the
+browser's GPU process compiling them beside the other pages); alone on the machine the list of keys cost 1.5 to
+2.5 s.
 
 The look, the SimpleGL sweep (86 views, 16 maps) of the build with the list of keys against f8a9cf39, parallel
 compiling: every description made in both is the same (918 materials), three more were made after (a UDamage's
@@ -9085,6 +9110,10 @@ two pixels (DM-ShangriLa V2, DM-Sanctuary V3). The rest move between boots as th
 weapon's light environment, mips, Tokyo's moving lights. UT3GL (four maps, the same builds, booted twice before):
 every view differs between two boots of one build, by as much as between before and after.
 
-Open: the hitch and load numbers of the committed lists by shader, run alone on the machine, twice; the sweep of that
-build; DM-Deck without parallel compiling (there a program is finished at its first draw and none is asked for
-ahead, as before); a UT3GL play's program lines with the last commit.
+The sweep of bb0d2943 (the lists by shader) against f8a9cf39: every description made in both the same, the census
+lines the same but for effects drawn in one boot only; the views as with the list of keys (the same two views differ
+by 9 and 1 pixels). UT3GL with bb0d2943 on DM-Deck beside f8a9cf39: the same 5,599 known pairs and the same two pairs
+compiled at their first draw, by their hashes; 12 and 13 frames of 100 ms or more, load 13.6 and 15.1 s.
+
+Open: the numbers alone on the machine; DM-Deck without parallel compiling (there a program is finished at its first
+draw and none is asked for ahead, as before).
