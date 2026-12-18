@@ -367,7 +367,11 @@ static UBOOL SaveAsImplementation(const FFilename& DefaultFilename)
 {
 	WxFileDialog dlg( GApp->EditorFrame,
 					  *LocalizeUnrealEd("SaveAs"),
+#if PLATFORM_WEB
+					  appWebEditorSaveFolder(),
+#else
 					  *GetDefaultDirectory(),
+#endif
 					  *DefaultFilename.GetCleanFilename(),
 					  *GetFilter(FI_Save),
 					  wxSAVE | wxOVERWRITE_PROMPT );

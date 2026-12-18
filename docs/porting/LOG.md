@@ -9258,3 +9258,34 @@ The cost: one bit, `SF_AlphaShift`, a `highp vec2` uniform and one add in the ma
 the uniform is set when its value changes. On DM-Arsenal 16 programs carry it (8 feature sets, each with its light
 environment's variant), and the frame report's mobile programs in a frame 136 before, 140 after. The shipped list of
 programs takes the new keys of the 160 pixel shaders the run drew with (36 keys, 10 added).
+
+## The web editor's file dialog: double clicks, its first folder, Enter and OK on a folder
+
+The owner's report from the page: no double-click did anything in the file dialog, File > Open opened the wrong
+folder, and its folders could only be reached with the parent button and typed names.
+
+- Double clicks: the port turns a press into a double click from the click count of the browser's event (the
+  second press of a pair is `wxEVT_LEFT_DCLICK`, as Windows and GTK give it: down, up, double click, up), but
+  Emscripten's mouse event has no click count, so the port counted every press as a first one (`HAS_MOUSE_DETAIL`
+  off). Its `click` and `dblclick` callbacks were never registered, and would not do: the browser's `dblclick` comes
+  after the second press and release, and the toolkit's controls would see a press too many (the generic tree
+  toggles a node on each press of its button, the list starts a drag or a rename). A press within 500 ms and 4
+  pixels of the one before, with the same button, is now the second of a double click (`wasm-port.patch`,
+  `src/wasm/mouse.cpp`): Windows' rule, and the engine's views' (`FSDL2Viewport::IsDoubleClick`). The views took
+  their double clicks from SDL's events before and still do: an actor double-clicked in a view opens its
+  properties, an asset in the Generic Browser's view its editor.
+- The first folder: on a fresh page the editor sets its map folder to `UTGame/CookedPC/CustomMaps` (the folder the
+  page keeps), empty for a new player, and File > Open started there. It starts in `UTGame/CookedPC/Maps` now, and
+  in the folder of the map once one is opened or saved (as on the desktop); Save As starts in `CustomMaps`, where
+  the page keeps what is saved (`WebPlay.cpp`, `appWebEditorSaveFolder`).
+- Enter on a folder's name entered it and then said "Please choose an existing file.": wxUniversal's text control
+  sent `wxEVT_TEXT_ENTER` and passed the key on to the window's default button too, OK, which looked for the typed
+  name inside the folder just entered. An Enter a `wxTE_PROCESS_ENTER` handler takes stops there, as on wxMSW and
+  wxGTK. OK on a folder said the same (the generic dialog's OK accepts files only): it enters the folder (`..` its
+  parent), as the native dialogs do, and a folder entered from the name box leaves the box empty.
+- Checked in a headless page (1600x900): a fresh File > Open lists `../UTGame/CookedPC/Maps`; a double-click on
+  `Cinematics` enters it, two on `..` go up to `CookedPC`; `UT3G` typed with Enter enters it with no error box and an
+  empty name box; `Maps` selected and OK enters it; a double-click on DM-KBarge opens it (`MAP LOAD
+  FILE="../UTGame/CookedPC/UT3G/Maps/DM-KBarge.ut3"`); File > Open then starts in `UT3G/Maps`, Save As in
+  `CustomMaps`; a package double-clicked in the Generic Browser's tree expands (before: selected only); a bool double-
+  clicked in a property window turns over once per double click.

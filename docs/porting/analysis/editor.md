@@ -117,8 +117,8 @@ set by the launcher in editor mode).
 - It runs in the game's page (`?editor=1`: the page ships the editor build as `SDLLaunch-editor.*` beside the game's
   binary, with Epic's layouts and pictures under `Binaries`): the editor's frame fills the page with its menus, tool bars and mode bar, the Generic Browser
   lies along the page's right side, a map opens (DM-Deck) and the perspective view draws it and takes the mouse
-  (an actor is selected, a drag moves the camera), menus open, modal dialogs run (File > Open lists the maps of
-  `UTGame/CookedPC/Maps` with `-ini:Editor:[Directories]:UNR=..\UTGame\CookedPC\Maps\`). How:
+  (an actor is selected, a drag moves the camera), menus open, modal dialogs run (File > Open starts in
+  `UTGame/CookedPC/Maps`, and in the folder of the map once one is opened or saved). How:
   - The port's calls to the page (`EM_ASM`, its JavaScript `wx.js`) run on the page's main thread
     (`MAIN_THREAD_EM_ASM`): the engine's thread is a worker. Its elements have names of their own beside the
     engine's `#canvas` (`#wx-canvas`, the main window, which takes the pointer; `#wx-window-container`, the other
@@ -169,8 +169,8 @@ set by the launcher in editor mode).
     bars out itself (its size handler replaces the frame's own), the file dialog gets the system's folder (the
     engine's `..\UTGame\...` through the Unix path lookup), the view windows' size handler waits for their
     viewport.
-- Making and playing a map: the editor's map folder in a page is `UTGame/CookedPC/CustomMaps` (made at start), the
-  folder whose maps the page keeps in the browser's storage and lists in its map list. The tool bar's Play
+- Making and playing a map: the editor's map folder in a page is `UTGame/CookedPC/CustomMaps` (made at start, where
+  Save As starts), the folder whose maps the page keeps in the browser's storage and lists in its map list. The tool bar's Play
   (`Source/UnrealEd/Src/WebPlay.cpp`; Play from here too) saves the map when it has changes or no file yet (Save As
   for a new one: a name typed without an extension gets the map's, as Windows' file dialog gives it) and hands the
   file to the page (`Module.ufrontEditorPlay`), which stores it and points one tab of its own at the game on that map

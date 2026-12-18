@@ -8,13 +8,20 @@
 #include <emscripten/emscripten.h>
 #include <emscripten/threading.h>
 
-/** The folder the page keeps saved maps in (the page's user files): the editor opens and saves there. */
+/** The folder the page keeps saved maps in (the page's user files): Save As starts there. */
 #define WEB_EDITOR_MAP_FOLDER	TEXT("..\\UTGame\\CookedPC\\CustomMaps")
+/** The game's maps: File > Open starts there until a map is opened or saved (then in that map's folder). */
+#define WEB_EDITOR_GAME_MAPS	TEXT("..\\UTGame\\CookedPC\\Maps")
 
 void appWebEditorMapFolder()
 {
 	GFileManager->MakeDirectory( WEB_EDITOR_MAP_FOLDER, TRUE );
-	GApp->LastDir[LD_UNR] = WEB_EDITOR_MAP_FOLDER;
+	GApp->LastDir[LD_UNR] = WEB_EDITOR_GAME_MAPS;
+}
+
+wxString appWebEditorSaveFolder()
+{
+	return WEB_EDITOR_MAP_FOLDER;
 }
 
 /**
