@@ -88,6 +88,10 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 		// The simple renderer's session has no translated shaders (its programs are GLSL ES 1.00, which cannot say
 		// what they say): it draws with programs of its own, and takes from the bytecode the constants' names.
 		Translation.bVertexShader = Code.Num() >= 4 && (*(const DWORD*)&Code(0) >> 16) == 0xFFFE;
+		if( GOpenGLRHI )
+		{
+			GOpenGLRHI->OnSubstituteShaderCreated(this);
+		}
 		return;
 	}
 	// Direct3D's hardware shadow filtering is a property of the texture's format there; a GLSL shader has to
@@ -115,6 +119,7 @@ FOpenGLShaderBase::FOpenGLShaderBase(const TArray<BYTE>& Code)
 	else if( GOpenGLRHI )
 	{
 		GOpenGLRHI->OnShaderCreated(this);
+		GOpenGLRHI->OnSubstituteShaderCreated(this);
 	}
 	// -glsource=<hash as -gltrace prints it>: that shader's GLSL goes to a file in the log folder.
 	static QWORD SourceWanted = 0;
@@ -512,18 +517,26 @@ void FOpenGLDynamicRHI::FinishWantedPrograms()
 	{
 		NextWantedProgram = 0;
 	}
-	FOpenGLProgram* Program = WantedPrograms(NextWantedProgram);
+	FOpenGLPendingLink* Link = WantedPrograms(NextWantedProgram);
 	const DOUBLE StartTime = appSeconds();
 	GLint bComplete = 0;
-	GL.GetProgramiv(Program->PendingProgram,0x91B1 /*GL_COMPLETION_STATUS_KHR*/,&bComplete);
-	Program->PendingWaitSeconds += appSeconds() - StartTime;
+	GL.GetProgramiv(Link->PendingProgram,0x91B1 /*GL_COMPLETION_STATUS_KHR*/,&bComplete);
+	Link->PendingWaitSeconds += appSeconds() - StartTime;
 	if( bComplete )
 	{
 		// (the next program is now at this index)
-		Program->bPendingComplete = TRUE;
-		Program->bPendingWanted = FALSE;
+		Link->bPendingComplete = TRUE;
+		Link->bPendingWanted = FALSE;
 		WantedPrograms.Remove(NextWantedProgram);
-		FindOrLinkProgram(Program->PendingVertexShader,Program->PendingPixelShader,FALSE);
+		if( Link->SubstituteKind )
+		{
+			FinishSubstituteLink(Link);
+		}
+		else
+		{
+			FOpenGLProgram* Program = static_cast<FOpenGLProgram*>(Link);
+			FindOrLinkProgram(Program->PendingVertexShader,Program->PendingPixelShader,FALSE);
+		}
 	}
 	else
 	{

@@ -677,12 +677,28 @@ public:
 	FOpenGLPixelShader(const TArray<BYTE>& Code) : FOpenGLShaderBase(Code) {}
 };
 
+/**
+ * A program whose compiling and linking were asked for and not looked at since: where the driver compiles on threads
+ * of its own, a draw that wants it goes on the list a frame's start asks about (FinishWantedPrograms).
+ */
+struct FOpenGLPendingLink
+{
+	GLuint	PendingProgram;
+	/** A draw wants the pending program (it is in WantedPrograms), since then; the driver said it is complete. */
+	UBOOL	bPendingWanted;
+	DOUBLE	PendingWantedTime;
+	UBOOL	bPendingComplete;
+	/** How long the questions about the pending program waited for the driver. */
+	DOUBLE	PendingWaitSeconds;
+	/** 0: an FOpenGLProgram; else a program of a driver built on this one, which finishes it (FinishSubstituteLink). */
+	BYTE	SubstituteKind;
+};
+
 /** A vertex and a pixel shader linked. */
-struct FOpenGLProgram
+struct FOpenGLProgram : public FOpenGLPendingLink
 {
 	GLuint	Program;
-	/** A program whose compiling and linking were asked for ahead of use and not looked at since, and the vertex shader object it was made from. */
-	GLuint	PendingProgram;
+	/** The vertex shader object the pending program was made from. */
 	GLuint	PendingVertexObject;
 	/** The shaders the pending program is linked from (the program goes when either of them does). */
 	FOpenGLShaderBase*	PendingVertexShader;
@@ -690,12 +706,6 @@ struct FOpenGLProgram
 	/** The pending program was asked for by a draw (not ahead of use), then. */
 	UBOOL	bPendingFromDraw;
 	DOUBLE	PendingStartTime;
-	/** A draw wants the pending program (it is in WantedPrograms), since then; the driver said it is complete. */
-	UBOOL	bPendingWanted;
-	DOUBLE	PendingWantedTime;
-	UBOOL	bPendingComplete;
-	/** How long the questions about the pending program waited for the driver. */
-	DOUBLE	PendingWaitSeconds;
 	/** A draw has used the program. */
 	UBOOL	bDrawn;
 	GLint	VertexConstantsLocation;
@@ -1051,7 +1061,7 @@ protected:
 	 * The pending programs draws want, asked about in turn, one question a frame in all: in a page each question waits
 	 * for the browser's GPU process, which may be busy compiling.
 	 */
-	TArray<FOpenGLProgram*> WantedPrograms;
+	TArray<FOpenGLPendingLink*> WantedPrograms;
 	INT NextWantedProgram;
 	UINT WantedProgramsAskedFrame;
 	/**
@@ -1220,6 +1230,10 @@ public:
 	virtual UBOOL PrepareSubstituteProgram() { return FALSE; }
 	/** Called as a frame ends. */
 	virtual void EndFrameReport() {}
+	/** Finishes one of its programs a draw wanted, which the driver said is complete (FinishWantedPrograms). */
+	virtual void FinishSubstituteLink(FOpenGLPendingLink* Link) {}
+	/** A shader was created (as a level or a package loads): the driver's own programs drawn with it can be asked for. */
+	virtual void OnSubstituteShaderCreated(FOpenGLShaderBase* Shader) {}
 protected:
 	/** Links (or finds) the program of a pair of shaders. */
 	FOpenGLProgram* FindOrLinkProgram(FOpenGLShaderBase* VertexShader,FOpenGLShaderBase* PixelShader,UBOOL bAhead);

@@ -9096,3 +9096,110 @@ The terrain's two reads, A main's rules against B the branch side by side at onc
 terrain spot and at Torlan's (the sweep's V6 and V1 spots are views, not places a pawn stands), on a machine six agents
 were loading: Suspense 8.3 / 8.5 and 34.9 / 57.7 fps, Torlan 20.2 / 20.0 and 6.5 / 5.8 fps (A / B). The load moves
 each pair more than the reads could: no cost shows above it.
+
+## SimpleGL's programs: compiled in parallel, asked for ahead
+
+The owner: SimpleGL hitches when something appears for the first time (a weapon brought out or fired, a new area);
+UT3GL is slower but smooth. SimpleGL built each program at its first draw and read its compile and link status at
+once; each read waits for the driver, in a page for the browser's GPU process, which compiles the program then.
+
+Measured with a scripted play: headless Chromium on ANGLE's Vulkan (Quadro P620) with `enableParallelCompileAndLink`,
+as Chrome on Windows has it; a new profile and no driver shader cache each run; no bots, god mode; spawn, every weapon
+brought out and fired in both modes, then six to eight new areas, each entered and walked into. A diagnostic build
+(not committed) logs every frame of 50 ms or more, every program's build and every material's description. Per
+map: before and with parallel compiling interleaved, then with programs also asked for ahead (the list of keys
+below); one run each, beside one other job of the machine. Alone on the machine, before: DM-Deck 18 frames of 50 ms
+or more (5447 ms), 10 of 100 ms or more, the longest 2242 ms; WAR-Torlan 14 (5688 ms), 6, 2676 ms (the rest of those
+runs was stopped for a publish).
+
+| | DM-Deck | WAR-Torlan | VCTF-Suspense | Tokyo Trainwreck |
+|---|---|---|---|---|
+| frames >= 50 ms, count / ms | 45 / 8010; 25 / 3492; 4 / 1114 | 25 / 10153; 14 / 3084; 5 / 1094 | 17 / 6573; 9 / 2638; 4 / 1683 | 22 / 7821; 11 / 2455; 17 / 2535 |
+| frames >= 100 ms | 14 / 6015; 7 / 2469; 2 / 921 | 10 / 9219; 7 / 2599; 2 / 902 | 10 / 6089; 7 / 2482; 3 / 1616 | 13 / 7256; 5 / 2027; 4 / 1745 |
+| the longest frame, ms | 2458; 805; 487 | 4480; 1107; 554 | 2566; 864; 627 | 3114; 878; 843 |
+| after the level's start (weapons, areas): >= 50 ms | 36 / 2670; 12 / 714; 1 / 96 | 12 / 928; 0; 2 / 115 | 7 / 569; 1 / 57; 0 | 12 / 1204; 1 / 81; 6 / 405 |
+| programs; ms of frames each (mean, max) | 185; 25.0, 72; 2.8, 55; 2.8, 13 | 216; 35.9, 133; 4.5, 133; 2.4, 13 | 194; 24.3, 86; 3.2, 52; 2.8, 19 | 254; 22.3, 74; 2.8, 49; 4.0, 33 |
+| a draw without its program, p50 / p90, ms | -; 1009 / 1976; 76 / 579 | -; 2200 / 3223; 373 / 1252 | -; 1321 / 1995; 184 / 990 | -; 1642 / 3724; 161 / 1780 |
+| load, command line to the level up, s | 9.3; 9.1; 9.4 | 9.7; 10.3; 10.3 | 8.2; 9.6; 11.1 | 7.4; 7.8; 12.6 |
+
+- Before: every program held its frame up, 22 to 36 ms on average (the longest 133 ms). Most came in the level's
+  first frames (DM-Deck's first frame 2.5 s, WAR-Torlan's 4.5 s), and half of those were never drawn again: the base
+  pass comes before the fog pass, so the first frame asked for every program without the fog and the next asked for
+  them all again with it (57 and 57 of 114 on DM-Deck). Then 2 to 11 programs for each weapon, frames of up to 197 ms.
+- The frames of 50 ms or more left after the level's start are texture streaming where looked at (DM-Deck, Tokyo:
+  a mip arriving in each such frame's lines); at the start, the level's first frame (the local shader cache saved,
+  the first descriptions) and a character family's packages flushed, as before.
+- Asked for ahead, the first frame waits for no compile, and a program's frames are a question and its finishing
+  (0.8 and 0.4 ms on average). One question a frame, as UT3GL: the level's first view comes in over its first
+  hundred frames or so.
+- A material's description (`UnSimpleMaterial.cpp`): 0.2 to 0.35 ms on average, 200 to 300 a run in 40 to 85 ms,
+  the longest 11 ms (WAR-Torlan's weapon locker, in the level's first frame), in play 3.3 ms at most (a weapon's).
+  `TextureMean` reads no mip then: it looks up the mean taken when the texture was made, from one level of at most
+  16x16. Not moved: no frame of 50 ms came from descriptions.
+- SimpleGL's vertex streams are the native formats of "A program's first draw on Direct3D 11": every
+  `vertexAttribPointer` of a DM-Deck play (a script added to the page's glue in the engine's thread) was a float or a
+  normalized byte; no integer read as a float, no short, no `vertexAttribIPointer`.
+
+Where the programs asked for ahead come from, measured:
+
+- A list of the programs met (keys: features), all asked for as the first viewport is made: 503 programs from the
+  sweep's 16 maps and the four plays. In the page that took 2.1 to 2.6 s before the first level loads (half of it
+  waiting for the GPU process, `PaceAheadLinks`); context to the level up went from 1.7-3.5 s to 3.3-4.3 s. A map's
+  programs are covered by the other maps' keys at 85 to 100% (Tokyo the lowest).
+- Programs by the pixel shader they were drawn with, asked for as that shader is created (as UT3GL's pairs): the
+  same 20 runs give 2,045 pairs of 1,050 shaders and 506 programs; a level asks for its own (185 to 254 in the plays)
+  while it loads. Without the map's own runs in the list its programs are covered at 88, 92, 95 and 69% (Tokyo's
+  materials are its own). This is what is committed (`SimplePrograms.inl`, `GLCache/SimplePrograms.bin`,
+  `tools/dev/simpleprograms.py`).
+
+The three side by side (bb0d2943 against f8a9cf39 and against the list of keys): each map's three runs started
+together, twice, on a machine loaded far past its 14 cores by every other job (load average 75 to 110), so that every
+run had hundreds of frames of 100 ms or more whatever it drew; what the programs did shows in the longest frames and in
+what the frames spent on programs. Before / by shader / list of keys, the two rounds:
+
+| | DM-Deck | WAR-Torlan | VCTF-Suspense (round 1) | Tokyo Trainwreck |
+|---|---|---|---|---|
+| the longest frame, s | 7.7, 8.6 / 1.5, 3.8 / 2.5, 3.2 | 12.8, 13.6 / 2.9, 2.6 / 3.0, 4.9 | 22.4 / 3.9 / 3.9 | 14.6, 11.5 / 7.5, 9.4 / 8.5, 5.8 |
+| frames of 1 s or more | 4, 7 / 3, 2 / 2, 2 | 5, 8 / 2, 3 / 2, 3 | 19 / 9 / 15 | 17, 9 / 8, 4 / 8, 4 |
+| ms of frames a program, mean | 83, 107 / 9, 16 / 10, 31 | 92, 118 / 6, 10 / 9, 17 | 232 / 59 / 77 | 116, 94 / 10, 8 / 15, 10 |
+| a draw without its program, p50, s | - / 0.2, 0.7 / 0.2, 0.6 | - / 2.1, 2.0 / 2.2, 4.4 | - / 4.3 / 3.8 | - / 3.1, 3.7 / 3.5, 1.5 |
+| the same, p90, s | - / 3.2, 4.0 / 3.6, 5.4 | - / 4.8, 5.8 / 6.1, 9.9 | - / 7.4 / 8.3 | - / 14.9, 11.2 / 18.6, 11.8 |
+| load, command line to the level up, s | 22.8, 36.0 / 32.3, 45.2 / 36.1, 50.4 | 23.1, 39.9 / 30.9, 47.5 / 39.1, 55.6 | 36.9 / 58.3 / 76.8 | 39.0, 23.6 / 55.9, 36.2 / 64.9, 58.0 |
+| of it, context to the level's load, s | 1.4, 3.0 / 9.0, 10.8 / 17.5, 27.2 | 1.7, 2.5 / 6.9, 10.5 / 18.6, 24.4 | 2.8 / 14.3 / 41.2 | 2.5, 1.9 / 13.2, 8.0 / 32.0, 32.2 |
+
+(Suspense's second round is left out: the memory reservations `bin/capped` gained that night started its three runs
+one after another.) Asked for ahead, a level's programs no longer stall it: the longest frames are a fifth to a half of
+before's (Tokyo's a half to four fifths), what the frames spend on a program a tenth to a quarter. By shader and by
+the list of keys do as well as each other there; by shader asks for 265 to 297 programs (the startup packages'
+shaders' and the level's; 128 to 163 of them drawn in the play) where the list asks for all 503, and its load is
+shorter by 4 to 22 s. On a machine this loaded, asking ahead by shader costs the load 8 to 21 s
+against before (context to the level's load: the programs of the startup packages' shaders and the level's, and the
+browser's GPU process compiling them beside the other pages); alone on the machine the list of keys cost 1.5 to
+2.5 s.
+
+The look, the SimpleGL sweep (86 views, 16 maps) of the build with the list of keys against f8a9cf39, parallel
+compiling: every description made in both is the same (918 materials), three more were made after (a UDamage's
+lightning, an ice shard, a wisp's cone: effects first drawn at another moment), and the census lines are the same plus
+that cone's. On the 13 maps booted twice in the build before, 36 of 74 views are identical outside the HUD (the WAR
+minimap masked) and 38 between the two boots of one build; two views differ only between before and after, by one and
+two pixels (DM-ShangriLa V2, DM-Sanctuary V3). The rest move between boots as they did: movers (DM-Arsenal V4), the held
+weapon's light environment, mips, Tokyo's moving lights. UT3GL (four maps, the same builds, booted twice before):
+every view differs between two boots of one build, by as much as between before and after.
+
+The sweep of bb0d2943 (the lists by shader) against f8a9cf39: every description made in both the same (918), the
+census lines the same but for effects drawn in one boot only; on the 13 maps booted twice, 35 of 74 views identical
+outside the HUD, and four differ only between before and after: CTF-Coret V1 (117 pixels at the minimap's lower edge),
+CTF-Coret V5 (499, a translucent sheet among the rain under the HUD's top band), DM-Sanctuary V3 (9 pixels of one
+column, by 1 to 4 levels) and DM-ShangriLa V2 (1). With the list of keys Coret's two were identical: not shown to be
+the boots' own. UT3GL with bb0d2943 on DM-Deck beside f8a9cf39: the same 5,599 known pairs and the same two pairs
+compiled at their first draw, by their hashes; 12 and 13 frames of 100 ms or more, load 13.6 and 15.1 s.
+
+With the outliers merged (main 984ce521, the terrain's directional light maps among them), the list was made again
+from the merged build's runs: 2,053 pairs, 53 new (25 of them the terrain's directional light maps). WAR-Torlan, its
+terrain in view, against the outliers' own build of main's code, side by side: every view identical outside the HUD
+(the WAR minimap masked), the 142 descriptions and the census lines the same; 278 programs asked for ahead, 98 of the
+99 the play finished among them (the one other a variant of the final copy, asked for at the first copy), a program's
+question and finishing 0.66 ms on average, 4.6 ms at most.
+
+Open: the numbers alone on the machine; DM-Deck without parallel compiling (there a program is finished at its first
+draw and none is asked for ahead, as before).
