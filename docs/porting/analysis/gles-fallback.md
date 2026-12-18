@@ -160,8 +160,16 @@ the mobile samplers at the texture units the engine bound.
   its own set) take the mask texture's coordinates, which the mobile shaders already carry; a read on a third set
   draws the blend's first term. Of a sum in a read's coordinates, the side that reaches a coordinate set (a
   coordinate expression, a panner or a rotator, not another texture's read) is the read's and the other an
-  offset the programs leave out (a pickup's reveal mask: the second set, moved by a parameter that is zero at
-  rest). A term times a texture the programs do not draw keeps its hue at most at full
+  offset. An alpha's read that a live value moves (a parameter, a mesh emitter's colour) is moved by its offset
+  where the offset is constants and one product of live values on a set the programs read (`SF_AlphaShift`: the
+  constants plus the product as the registers hold it per draw, added to the read's coordinates): a pickup's
+  reveal, `T_FX_VehicleSpawnBand3` at `TexCoord1 + (0, -1) + (0, 1.8) x ResIn`, whole at rest where the band
+  clamps and revealed top to bottom as `ResIn` falls. A mask a live value moves and nothing moves by itself (no
+  time, panner or rotator: a sway is no reveal) whose offset the programs cannot follow (the surface's direction in
+  it: a vehicle's spawn and its wreck's burnout; a third set: the ammo shader) is left out, alpha one, the mesh
+  whole (`opacity-revealed`), and an emissive read moved by the value that moves such a mask (the reveal's edge
+  glow, which the programs would read unmoved) is left out as it is at rest (`emissive-edge`). The other offsets
+  are left out. A term times a texture the programs do not draw keeps its hue at most at full
   brightness (its constants made up for that texture), as a term times a direction does; an opacity's term takes
   that texture's mean (a colour read's red channel) into its constants first. The white texture a flat
   colour reads goes on a unit the pixel shader does not sample, up to the sixteen Direct3D's shaders have.

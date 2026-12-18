@@ -9203,3 +9203,58 @@ question and finishing 0.66 ms on average, 4.6 ms at most.
 
 Open: the numbers alone on the machine; DM-Deck without parallel compiling (there a program is finished at its first
 draw and none is asked for ahead, as before).
+
+## A reveal's offset: the pickups cut half way
+
+SimpleGL drew the pickups cut about half way, at rest as well as after a respawn, where UT3GL draws them whole once
+their reveal is over. Every pickup's opacity mask is `T_FX_VehicleSpawnBand3`'s red (white for v under 0.53 of the
+texture, black past it; the texture clamps) read at `TexCoord1 + (0, -1) + (0, 1.8) x ResIn`. `UTPickupFactory` sets
+`ResIn` to one when the item is taken and, once it respawns, lowers it to zero over 1.5 s (it settles just under
+zero, -dt/1.5); at rest the read lies past the texture's top edge, on its white top row, and the item is whole, and as
+`ResIn` falls the band's edge sweeps the second set from its top. The rules left the offset out and read the band
+where the second set lies, so an item was cut where its second set passes v = 0.53, whatever `ResIn` held. It was
+not the opacity read at its mean (that is an opacity times a texture the programs do not draw; the band is the
+opacity's own read). The edge glow (`T_FX_VehicleSpawnBand_Exponent`, bright rows from v 0.50 to 0.53, times (5.5,
+3.3, 1.1)), the emissive of the armour, helmet, thigh pads, shield belt, jump boots and UDamage base, is read at the
+same coordinates; the programs read an emissive on the first set, unmoved, and drew it as bright lines across them.
+
+The census of the offsets added to reads' coordinates (a sum whose other side reaches no coordinate set), retail and
+mods. The masks a parameter moves are this reveal (`ResIn`, on the second set; on a third for the ammo shader
+`M_Pickups_Ammo_Shader_*`), the vehicles' spawn (`ResInAmount`, for 4 s from `UTVehicle`'s spawn materials: the band
+read at `TexCoord0 + 0.5 (n.z + 1) + 0.6 - ResInAmount`, n the world normal) and their wrecks' burnout (`BurnTime`,
+the same with the normal bent by a texture's read, on every wreck until it burns out), the power node's spawn base (a
+mesh emitter's colour), the glass panes (`MaskOffsetX`, `MaskOffsetY`) and, in the mods, the masked foliage (a panned
+texture times a parameter: a wind's sway).
+
+The walk of a read's coordinates keeps the offsets it leaves: the constants of each sum's other side (times the tiling
+outside the sum) and one product of live values (parameters, a mesh emitter's colour, each through its register),
+through sums and differences; anything else in them (a texture's read, the geometry, the time, a second product, a set
+past the second) makes the offset partial, and the first live value met is the read's mover. Where a live value moves
+the alpha's read and the offset is not partial, the programs move the read by it (`SF_AlphaShift`: the constants plus
+the product as the registers hold it for the draw, added to the mask's or the alpha texture's coordinates): the
+pickups' reveal is drawn as UT3GL draws it, and whole at rest. A mask a live value moves and nothing moves by itself
+(no time, panner or rotator) whose offset the programs cannot follow is left out, alpha one (`opacity-revealed`: the
+vehicles' spawn and burnout, the ammo shader), and an emissive read moved by the same live value, the reveal's edge,
+which the programs would read unmoved, is left out as it is at rest (`emissive-edge`). `-simplelog` writes the offset
+of a read a live value moves after its coordinates (`+(constants)+(scale)*live <expression>`, `+?` where partial).
+
+Census against main d970b0e2 (retail 6,225 descriptions): 245 change. 146 masks drawn whole (`opacity-revealed`:
+70 vehicle spawn materials, 72 burnout materials and their two masters, the two ammo shaders), 10 of them with their
+edge glow left out too (the Leviathan's and the turrets' spawn); 14 edge glows left out (armour, helmet, thigh pads,
+shield belt, jump boots, UDamage base, the power node's spawn base, in their two packages); 25 alpha reads moved by
+their offset beyond those (the ammo, health, keg, berserk, invisibility and invulnerability pickups, and the glass
+panes' master); 50 descriptions change in their text only (an offset written, nothing drawn otherwise). Mods (7,131):
+287 change, 77 masks drawn whole (the vehicles' copies, the Cx ammo base's reveal, moved through a blend by `ResIn`), 9
+edge glows left out, 6 alpha reads moved, 200 in their text only (among them the masked foliage, whose sway moves by
+itself and keeps its rules). The counters stay 0, 0 and 0. The engine's descriptions of a DM-Arsenal run against the
+mirror: 186 agree, none disagree.
+
+DM-Arsenal, the armour vest taken and its respawn slowed (`slomo 0.2`) and paused at `ResIn` 0.82, 0.69, 0.55, 0.42
+and 0.29: UT3GL shows a top sliver with its glowing edge, then more of the vest to whole; before, every shot the same
+cut vest with white lines across it; after, the sliver, then more to whole, as UT3GL, without the edge's glow. At
+rest the vest, the jump boots, the ammo, the medium health and the vials are whole, as in UT3GL.
+
+The cost: one bit, `SF_AlphaShift`, a `highp vec2` uniform and one add in the mask's or the alpha texture's read;
+the uniform is set when its value changes. On DM-Arsenal 16 programs carry it (8 feature sets, each with its light
+environment's variant), and the frame report's mobile programs in a frame 136 before, 140 after. The shipped list of
+programs takes the new keys of the 160 pixel shaders the run drew with (36 keys, 10 added).
