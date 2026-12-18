@@ -45,7 +45,8 @@ the first time it is needed; nothing is installed outside the tree. The archives
 - FFmpeg 8.0.1 and dav1d 1.5.1 (`cmake/UT3Libav.cmake`), for the movies, every preset; FFmpeg by its own configure.
   `UT3_LIBAV_DIR` names libraries built elsewhere instead.
 - wxWidgets 3.1.5 for the editor presets off Windows (`cmake/UT3Wx.cmake`, `cmake/deps/wx`): at the tree's first
-  configure, about ten minutes. `UT3_WX_CONFIG` names a toolkit built elsewhere, `UT3_WX_SOURCE_DIR` a source tree
+  configure, about ten minutes, and again at the configure after a change to what it is built from (the patches in
+  `Thirdparty/wxWidgets3`, `cmake/deps/wx`; the tree reconfigures by itself then). `UT3_WX_CONFIG` names a toolkit built elsewhere, `UT3_WX_SOURCE_DIR` a source tree
   to build from instead of fetching one, `UT3_GTK3_SYSROOT` GTK 3's 32-bit files unpacked before.
 - Windows: SDL 2.32.10 from source, and OpenAL Soft 1.25.2's own Windows release (`cmake/UT3OpenALWindows.cmake`).
   `FETCHCONTENT_SOURCE_DIR_SDL2` and `FETCHCONTENT_SOURCE_DIR_OPENALWINDOWS` name local copies.

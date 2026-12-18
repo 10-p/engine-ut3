@@ -117,8 +117,8 @@ set by the launcher in editor mode).
 - It runs in the game's page (`?editor=1`: the page ships the editor build as `SDLLaunch-editor.*` beside the game's
   binary, with Epic's layouts and pictures under `Binaries`): the editor's frame fills the page with its menus, tool bars and mode bar, the Generic Browser
   lies along the page's right side, a map opens (DM-Deck) and the perspective view draws it and takes the mouse
-  (an actor is selected, a drag moves the camera), menus open, modal dialogs run (File > Open lists the maps of
-  `UTGame/CookedPC/Maps` with `-ini:Editor:[Directories]:UNR=..\UTGame\CookedPC\Maps\`). How:
+  (an actor is selected, a drag moves the camera), menus open, modal dialogs run (File > Open starts in
+  `UTGame/CookedPC/Maps`, and in the folder of the map once one is opened or saved). How:
   - The port's calls to the page (`EM_ASM`, its JavaScript `wx.js`) run on the page's main thread
     (`MAIN_THREAD_EM_ASM`): the engine's thread is a worker. Its elements have names of their own beside the
     engine's `#canvas` (`#wx-canvas`, the main window, which takes the pointer; `#wx-window-container`, the other
@@ -146,6 +146,13 @@ set by the launcher in editor mode).
     queued calls inside one of them: a dialog opened from a click (the tool bar's Play, whose command runs inside
     the click) never had its input. The toolkit script makes each input callback hand its event to the
     application's pending events, which the main loop and a modal loop both run (a menu's command was already one).
+  - Double clicks: the port takes a press's click count from the browser's event, which Emscripten's mouse event
+    does not carry, so every press was a first one. A press within 500 ms and 4 pixels of the one before, with the
+    same button, is the second of a double click (Windows' rule, and the engine's views'), and the toolkit gets it as
+    Windows and GTK give it: down, up, double click, up. The views take theirs from SDL's events, as before.
+  - The file dialog (the toolkit's own): an Enter its name box takes does not press OK as well (wxUniversal's text
+    control passed every Enter on to the default button, as the native ports do only with one nobody took); OK on a
+    folder enters it, as the native dialogs do, and a folder entered from the name box leaves the box empty.
   - The page's launcher gives its URL first and the editor's switch after it (the target's `editor`
     engine options); the editor's page build puts "editor" first again, with the URL's map.
   - The views: a window's handle is the window itself in the port (it was NULL), so a view keeps its parent. The
@@ -162,8 +169,8 @@ set by the launcher in editor mode).
     bars out itself (its size handler replaces the frame's own), the file dialog gets the system's folder (the
     engine's `..\UTGame\...` through the Unix path lookup), the view windows' size handler waits for their
     viewport.
-- Making and playing a map: the editor's map folder in a page is `UTGame/CookedPC/CustomMaps` (made at start), the
-  folder whose maps the page keeps in the browser's storage and lists in its map list. The tool bar's Play
+- Making and playing a map: the editor's map folder in a page is `UTGame/CookedPC/CustomMaps` (made at start, where
+  Save As starts), the folder whose maps the page keeps in the browser's storage and lists in its map list. The tool bar's Play
   (`Source/UnrealEd/Src/WebPlay.cpp`; Play from here too) saves the map when it has changes or no file yet (Save As
   for a new one: a name typed without an extension gets the map's, as Windows' file dialog gives it) and hands the
   file to the page (`Module.ufrontEditorPlay`), which stores it and points one tab of its own at the game on that map

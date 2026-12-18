@@ -71,8 +71,10 @@ bool appWxDeferredSizeEvent( wxEvent& Event );
 // (the compiler's name for a page: this header comes before Core's PLATFORM_WEB)
 /** Play in a page (WebPlay.cpp): the map is saved and the page plays it from its file in a tab of its own. */
 void appWebPlayLevel();
-/** The editor's map folder in a page: the folder whose maps the page keeps (WebPlay.cpp). */
+/** The editor's map folders in a page: Open starts in the game's maps, the folder the page keeps is made (WebPlay.cpp). */
 void appWebEditorMapFolder();
+/** Where Save As starts in a page: the folder whose maps the page keeps. */
+wxString appWebEditorSaveFolder();
 #endif
 
 /**
