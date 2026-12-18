@@ -10,6 +10,9 @@
 	Audio includes.
 ------------------------------------------------------------------------------------*/
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/html5.h>	// (before the engine's headers: they define clock() as a macro)
+#endif
 #include "ALAudioPrivate.h"
 #include "UnNet.h"
 
@@ -98,6 +101,39 @@ static void ALWatchAppBackground( ALCdevice* Device, UBOOL bOn )
 }
 #endif
 
+#if PLATFORM_WEB
+/**
+ * The tab hidden: the listener's gain, which the device never sets otherwise, goes to 0, so every source is silent (a
+ * movie's sound too) while the game ticks on, and back to 1 when the tab shows, as the UE2 pages have it. Registered on
+ * the game thread, so the callback runs there, between frames.
+ */
+static void ALSetPageHidden( UBOOL bHidden )
+{
+	alListenerf( AL_GAIN, bHidden ? 0.f : 1.f );
+	static const UBOOL bLog = ParseParam( appCmdLine(), TEXT("UFRONTLOG") );
+	if( bLog )
+	{
+		debugf( NAME_Log, TEXT( "ALAudio: the tab is %s: sound %s" ), bHidden ? TEXT("hidden") : TEXT("shown"), bHidden ? TEXT("off") : TEXT("on") );
+	}
+}
+
+static EM_BOOL ALPageVisibilityChange( int EventType, const EmscriptenVisibilityChangeEvent* Event, void* UserData )
+{
+	ALSetPageHidden( Event->hidden );
+	return EM_TRUE;
+}
+
+static void ALWatchPageVisibility( UBOOL bOn )
+{
+	emscripten_set_visibilitychange_callback( NULL, EM_TRUE, bOn ? ALPageVisibilityChange : NULL );
+	EmscriptenVisibilityChangeEvent Status;
+	if( bOn && emscripten_get_visibility_status( &Status ) == EMSCRIPTEN_RESULT_SUCCESS && Status.hidden )
+	{
+		ALSetPageHidden( TRUE );
+	}
+}
+#endif
+
 /*------------------------------------------------------------------------------------
 	UALAudioDevice constructor and UObject interface.
 ------------------------------------------------------------------------------------*/
@@ -139,6 +175,9 @@ void UALAudioDevice::Teardown( void )
 	{
 		ALWatchAppBackground( HardwareDevice, FALSE );
 	}
+#endif
+#if PLATFORM_WEB
+	ALWatchPageVisibility( FALSE );
 #endif
 
 	// Destroy all sound sources
@@ -398,6 +437,9 @@ UBOOL UALAudioDevice::Init( void )
 	NextResourceID = 1;
 #if PLATFORM_ANDROID
 	ALWatchAppBackground( HardwareDevice, TRUE );
+#endif
+#if PLATFORM_WEB
+	ALWatchPageVisibility( TRUE );
 #endif
 
 	// Initialize base class last as it's going to precache already loaded audio.
