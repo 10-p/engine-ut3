@@ -1,0 +1,135 @@
+{
+  "games": [
+    {
+      "id": "ut3",
+      "title": "Unreal Tournament 3",
+      "gameFiles": "Unreal Tournament 3 patched to 2.1 (DVD, Black edition or Steam) in a folder you can write to",
+      "androidFolder": "UT3",
+      "androidVersion": "7.0",
+      "linuxLibraries": "SDL 2, OpenAL Soft and OpenGL 3.3",
+      "linuxPackages32": "libsdl2-2.0-0:i386 libopenal1:i386 libx11-6:i386 libatomic1:i386 libstdc++6:i386 libgl1:i386",
+      "folder": "Binaries",
+      "gameFolder": "the one that holds Binaries, Engine and UTGame",
+      "iniFolder": "Engine/Config",
+      "liveIniFolder": "UTGame/Config",
+      "inis": [
+        "Engine/Config/BaseCompat.ini",
+        "Engine/Config/BaseEditor.ini",
+        "Engine/Config/BaseEditorKeyBindings.ini",
+        "Engine/Config/BaseEditorUserSettings.ini",
+        "Engine/Config/BaseEngine.ini",
+        "Engine/Config/BaseGame.ini",
+        "Engine/Config/BaseInput.ini",
+        "Engine/Config/BaseMapLists.ini",
+        "Engine/Config/BaseUI.ini",
+        "Engine/Config/BaseVote.ini"
+      ],
+      "liveInis": ["UTEngine.ini", "UTGame.ini", "UTInput.ini", "UTUI.ini"],
+      "settingsLines": [
+        "Engine/Config holds the port's default settings (BaseEngine.ini, BaseGame.ini and the others), in place of the",
+        "game's. When the settings files in UTGame/Config (UTEngine.ini, UTGame.ini, UTInput.ini and the others) are",
+        "missing, the game makes them from these and the game's UTGame/Config/Default*.ini. To start from the defaults",
+        "again, delete UTGame/Config/UT*.ini (keep a copy to go back).",
+        "",
+        "Everything the game writes (settings, profile, saves, logs, caches) stays in the game folder: your profile and",
+        "settings in My Documents are not used. -usehomedir on the command line uses them instead."
+      ],
+      "apk": "Android/app/build/outputs/apk/release",
+      "platforms": {
+        "linux-x86": {
+          "build": "build-native",
+          "client": "Binaries/UT3",
+          "roots": {"editor": {"build": "build-native-ed"}},
+          "list": ["release/game-files.txt", "release/editor-linux.txt"]
+        },
+        "linux-x86_64": {
+          "build": "build-native64",
+          "client": "Binaries/UT3",
+          "list": "release/game-files.txt"
+        },
+        "windows-x86": {
+          "build": "build-windows",
+          "client": "Binaries/UT3.exe",
+          "files": ["Binaries/OpenAL32.dll"],
+          "list": ["release/game-files.txt", "release/editor-windows.txt"]
+        },
+        "windows-x86_64": {
+          "build": "build-windows64",
+          "client": "Binaries/UT3.exe",
+          "files": ["Binaries/OpenAL32.dll"],
+          "list": "release/game-files.txt"
+        }
+      },
+      "sections": [
+        {
+          "lines": [
+            "## The game folder",
+            "",
+            "Patch 2.1 is required; the Titan Pack is optional. The game writes into its own folder: an install under",
+            "Program Files is copied somewhere you can write to first, and the archive is extracted into that copy."
+          ]
+        },
+        {
+          "platforms": ["windows-x86"],
+          "lines": [
+            "## DirectX on 32-bit Windows",
+            "",
+            "The 32-bit Windows build needs the DirectX 9.0c runtime (d3dx9_35.dll) that the game's installer or Steam",
+            "installs. The 64-bit build does not."
+          ]
+        },
+        {
+          "lines": [
+            "## A dedicated server",
+            "",
+            "From the Binaries folder: ./UT3 server DM-Deck on Linux, UT3.exe server DM-Deck on Windows. Ctrl-C stops it."
+          ]
+        },
+        {
+          "lines": [
+            "## Opening the editor",
+            "",
+            "UnrealEd, the game's level editor, comes with the 32-bit archives (windows-x86 and linux-x86). It is",
+            "experimental. It opens the game's maps and packages from the game folder; the archive adds its window layouts",
+            "and pictures (Binaries/wxRC, wxRes and EditorRes: Epic's files for this editor, newer than the game's own).",
+            "The game's maps are cooked: they open but cannot be saved. Your maps are saved in",
+            "EditorUser/UTGame/Unpublished/CookedPC/CustomMaps, and the editor's settings and logs are in EditorUser."
+          ]
+        },
+        {
+          "platforms": ["windows-x86"],
+          "lines": [
+            "On Windows, from the game folder:",
+            "",
+            "    UnrealEd.bat                  an empty map",
+            "    UnrealEd.bat DM-Deck.ut3      a map of the game",
+            "    PlayMap.bat DM-MyMap          plays a map you saved",
+            "",
+            "UnrealEd.bat starts Binaries\\UT3.exe editor [map] with the folders above."
+          ]
+        },
+        {
+          "platforms": ["linux-x86"],
+          "lines": [
+            "On Linux, from the game folder:",
+            "",
+            "    ./UnrealEd.sh                 an empty map",
+            "    ./UnrealEd.sh DM-Deck.ut3     a map of the game",
+            "    ./play-map.sh DM-MyMap        plays a map you saved",
+            "",
+            "UnrealEd.sh starts Binaries/UT3Ed (the game with the editor) as UT3Ed editor [map] with the folders above. It",
+            "also needs 32-bit GTK 3 and three more X11 libraries; on Ubuntu or Debian:",
+            "sudo apt install libgtk-3-0t64:i386 libxxf86vm1:i386 libxtst6:i386 libsm6:i386",
+            "Its windows are X11 windows; on a Wayland desktop they open through XWayland."
+          ]
+        },
+        {
+          "platforms": ["windows-x86_64", "linux-x86_64"],
+          "lines": [
+            "The 64-bit archives have no editor: the 32-bit archive of your system has it, with the same game."
+          ]
+        }
+      ]
+    }
+  ]
+}

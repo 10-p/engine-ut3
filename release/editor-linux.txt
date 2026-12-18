@@ -1,0 +1,9 @@
+# UnrealEd in the linux-x86 archive: native-ed's program as UT3Ed (root editor), Epic's layouts and pictures for it,
+# and the scripts that start it and play a saved map.
+editor Binaries/UT3 Binaries/UT3Ed
+repo Content/Binaries/wxRC Binaries/wxRC
+repo Content/Binaries/wxRes Binaries/wxRes
+repo Content/Binaries/EditorRes Binaries/EditorRes
+repo tools/dev/dist-bwrap-absent.sh Binaries/gtk-helpers/bwrap
+repo tools/dev/dist-editor-linux.sh UnrealEd.sh
+repo tools/dev/dist-playmap.sh play-map.sh

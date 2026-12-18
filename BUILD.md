@@ -454,6 +454,20 @@ self-contained: copy it to a Windows machine and start `Binaries\UT3.exe`, or ru
 carries the OpenGL renderer's shader pair list the rendering census grew. Its `README.txt` (from `tools/dev/dist-readme.txt`) says what works
 and which switches help when checking. The game writes only inside that folder (`docs/CHEAT-COMMANDS.md`).
 
+## Release archives
+
+A release's archives go over an installed game folder and hold only what the port adds to it. They are made by the
+front end's release packer, vendored as `vendor/release/package.py` (written by the front end's
+`packages/build/bin/vendor-release.mjs`, never edited here), from `release/release.json`: per desktop platform the
+program in `Binaries/` (`OpenAL32.dll` beside it on Windows), `Engine/Config`, `Engine/Shaders` and
+`Engine/Localization`, our `OnlineSubsystemPC.u`, and the shader pair list as `UTGame/GLCache/ShippedPairs.bin`
+(`release/game-files.txt`). The 32-bit archives carry the editor: on Linux `native-ed`'s program as `Binaries/UT3Ed`
+(`release/editor-linux.txt`), on Windows `UT3.exe` itself (`release/editor-windows.txt`); both with Epic's layouts and
+pictures from `Content/Binaries` and the scripts that start the editor and play a saved map (`tools/dev/dist-*`). Each
+archive's `README.txt` is the packer's notes for its platform. The work folder's `bin/package-release.sh ut3 <version>`
+packs them from this checkout's `build-native`, `build-native-ed`, `build-native64`, `build-windows` and
+`build-windows64`, and `android` the APK of Gradle's `assembleRelease`.
+
 ## A/B against retail
 
 ```

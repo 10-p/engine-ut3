@@ -1,0 +1,6 @@
+# What every desktop archive adds to the game folder besides the binaries and Engine/Config: <root> <path> <path in
+# the archive> (a folder: every file under it). The roots: repo, build (the platform's build tree).
+repo Engine/Shaders Engine/Shaders
+repo Engine/Localization Engine/Localization
+repo Content/UTGame/CookedPC/OnlineSubsystemPC.u UTGame/CookedPC/OnlineSubsystemPC.u
+repo Content/UTGame/GLCache/ProgramPairs.bin UTGame/GLCache/ShippedPairs.bin

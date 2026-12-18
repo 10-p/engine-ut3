@@ -1,0 +1,7 @@
+# UnrealEd in the windows-x86 archive (UT3.exe is the game and the editor): Epic's layouts and pictures for it, and
+# the batch files that start it and play a saved map.
+repo Content/Binaries/wxRC Binaries/wxRC
+repo Content/Binaries/wxRes Binaries/wxRes
+repo Content/Binaries/EditorRes Binaries/EditorRes
+repo tools/dev/dist-editor-windows.bat UnrealEd.bat
+repo tools/dev/dist-playmap-windows.bat PlayMap.bat
