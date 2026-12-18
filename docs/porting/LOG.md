@@ -9289,3 +9289,11 @@ folder, and its folders could only be reached with the parent button and typed n
   FILE="../UTGame/CookedPC/UT3G/Maps/DM-KBarge.ut3"`); File > Open then starts in `UT3G/Maps`, Save As in
   `CustomMaps`; a package double-clicked in the Generic Browser's tree expands (before: selected only); a bool double-
   clicked in a property window turns over once per double click.
+- The toolkit is built by a tree's first configure, and a tree kept the toolkit it had: a patch change reached fresh
+  trees only, the page build's existing tree would have linked the old toolkit. The tree records what its toolkit
+  was built from and builds it again when that changes (`cmake/UT3Wx.cmake`; an older tree builds it once more).
+- The front end's `ut3-wasm-editor.spec.js`, on the editor wasm `c60b95a25767b457` (this tree, its toolkit built
+  again by that rule): `editor-map-link` (`?editor=1&map=DM-Deck` opens the editor on the map) and
+  `editor-open-dclick` (Save As starts in `CustomMaps`; in File > Open `..` double-clicked goes up, the folder's
+  name with Enter comes back with no error box, the map double-clicked opens), with `editor-button` and
+  `editor-play`, twice over, 8 passed.
