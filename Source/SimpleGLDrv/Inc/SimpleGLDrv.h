@@ -48,6 +48,8 @@ struct FOpenGLSimpleProgram : public FSimpleLink
 	GLint	SimpleBaseSelect, SimpleBaseMode, SimpleSecondSelect, SimpleSecondMode, SimpleSecondTiling, SimpleFactorTiling, SimpleAlphaTiling;
 	GLint	SimpleBaseTint, SimpleSecondTint, SimpleFactorSelect, SimpleFactorBias, SimpleAlphaSelect, SimpleAlphaBias;
 	GLint	SimpleTextureEmissiveMask, SimpleEmissiveMaskSelect, SimpleEmissiveMaskBias, SimpleEmissiveMaskTiling;
+	/** The offset a live value moves the alpha's read by (SF_AlphaShift). */
+	GLint	SimpleAlphaShift;
 	/** A cube map in the reflection (SF_EnvironmentCube): Epic's environment map, sampled as a cube. */
 	GLint	TextureEnvironment, EnvironmentParameters, EnvironmentColorScale, SimpleCubeAxes;
 	/** A directional light map's second and third textures and their scales (SF_DirectionalLightMap). */
@@ -58,7 +60,7 @@ struct FOpenGLSimpleProgram : public FSimpleLink
 	DWORD	UniformsOfBinding;
 	FLOAT	HeldViewProjection[16], HeldPosFix[4], HeldLightMapScaleBias[4], HeldLightMapScale[4], HeldUpperSky[4], HeldLowerSky[4];
 	FLOAT	HeldLightColor[4], HeldLightDirection[4];
-	FLOAT	HeldTints[6][4];
+	FLOAT	HeldTints[6][4], HeldAlphaShift[2];
 };
 
 /** The pixel shader registers of a tint's live values (FSimpleTint), -1 where there is none. */
@@ -84,11 +86,11 @@ struct FSimpleMaterialReads
 	FLOAT	EmissiveMaskSelect[4], EmissiveMaskBias, EmissiveMaskTiling[2];
 	/** The cube map the colour reflects (SF_EnvironmentCube), -1 for none. */
 	SWORD	EnvironmentUnit;
-	/** The tints the colour, its two terms, the factor, alpha and emissive are multiplied by. */
-	const struct FSimpleTint* Tints[5];
-	FSimpleTintRegisters TintRegisters[5];
+	/** The tints the colour, its two terms, the factor, alpha and emissive are multiplied by, and the live part of the alpha read's offset. */
+	const struct FSimpleTint* Tints[6];
+	FSimpleTintRegisters TintRegisters[6];
 };
-enum ESimpleTintSlot { STS_Base, STS_Second, STS_Factor, STS_Alpha, STS_Emissive };
+enum ESimpleTintSlot { STS_Base, STS_Second, STS_Factor, STS_Alpha, STS_Emissive, STS_AlphaShift, STS_Count };
 
 /** What the simple tier found for a bound shader state and a material: the program and where its inputs are. */
 struct FOpenGLSimpleBinding

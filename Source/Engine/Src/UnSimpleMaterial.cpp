@@ -145,6 +145,13 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 /** What a term is the colour of, which weighs what counts as its colour. */
 enum ESimpleRole { SRO_Diffuse, SRO_Emissive, SRO_Alpha, SRO_Normal, SRO_Distortion, SRO_Glow, SRO_Opacity, SRO_Count };	// SRO_Glow: a lit material's emissive; SRO_Alpha: a blend's factor, SRO_Opacity: the opacity
 
+/** A uniform subtree the compiler made a register of, and the component the term takes of it. */
+struct FLive
+{
+	UMaterialExpression* Expression;
+	BYTE		Channel;
+};
+
 /** A texture as a term samples it. */
 struct FTexRead
 {
@@ -159,6 +166,17 @@ struct FTexRead
 	UBOOL		bMoving;
 	BYTE		CoordinateIndex;				// 0 or 1; other sets are taken as the first, moving
 	UBOOL		bTangentReflection;				// a cube read by the reflection vector as the material computes it (tangent space)
+	// The offsets of sums on the way to the coordinates (times the tiling outside them): constants, plus a product of
+	// ShiftScale and live values; bShiftPartial: a part the programs cannot evaluate (a texture's read, the geometry, the
+	// time, a set past the second). ShiftMover: the first live value met in them (a parameter, a mesh emitter's colour);
+	// bShiftAnimated: they move by themselves too (the time, a panner or a rotator: a sway, not a reveal).
+	FLOAT		Shift[2];
+	FLOAT		ShiftScale[2];
+	FLive		ShiftLive[2];
+	INT			NumShiftLive;
+	UBOOL		bShiftPartial;
+	UMaterialExpression* ShiftMover;
+	UBOOL		bShiftAnimated;
 };
 
 /** A texture's mean colour as seen when it was made (a cube's: its faces'); FALSE when it was not seen. */
@@ -211,13 +229,6 @@ static UBOOL TextureAlphaMean( UTexture* Texture, FLOAT& Out )
 	Out = Content->AlphaMean;
 	return TRUE;
 }
-
-/** A uniform subtree the compiler made a register of, and the component the term takes of it. */
-struct FLive
-{
-	UMaterialExpression* Expression;
-	BYTE		Channel;
-};
 
 enum { MAX_LIVE = 4 };
 enum ESimpleFactorKind { SFK_Uniform, SFK_Texture, SFK_Vertex, SFK_Computed };
@@ -1229,6 +1240,8 @@ public:
 				Read.TilingV *= C->VTiling;
 				Read.CoordinateIndex = C->CoordinateIndex == 1 ? 1 : 0;
 				Read.bMoving = Read.bMoving || C->CoordinateIndex > 1;
+				// (an offset of a set the programs read as the first is not theirs to follow)
+				Read.bShiftPartial = Read.bShiftPartial || (C->CoordinateIndex > 1 && (Read.Shift[0] != 0.0f || Read.Shift[1] != 0.0f || Read.NumShiftLive || Read.ShiftMover));
 				return;
 			}
 			if( E->IsA(UMaterialExpressionPanner::StaticClass()) )		{ Read.bMoving = TRUE; E = ((UMaterialExpressionPanner*)E)->Coordinate.Expression; continue; }
@@ -1256,13 +1269,198 @@ public:
 				UMaterialExpression* A = ((UMaterialExpressionAdd*)E)->A.Expression;
 				UMaterialExpression* B = ((UMaterialExpressionAdd*)E)->B.Expression;
 				const UBOOL bReachesA = ReachesCoordinate(A), bReachesB = ReachesCoordinate(B);
-				if( bReachesA != bReachesB ) { Read.bMoving = TRUE; E = bReachesA ? A : B; continue; }
-				if( IsCoordinate(A) ) { Read.bMoving = TRUE; E = A; continue; }
-				if( IsCoordinate(B) ) { Read.bMoving = TRUE; E = B; continue; }
+				if( bReachesA != bReachesB )
+				{
+					AddShift( Read, bReachesA ? ((UMaterialExpressionAdd*)E)->B : ((UMaterialExpressionAdd*)E)->A, 1.0f );
+					Read.bMoving = TRUE;
+					E = bReachesA ? A : B;
+					continue;
+				}
+				if( IsCoordinate(A) ) { Read.bMoving = TRUE; Read.bShiftPartial = TRUE; E = A; continue; }
+				if( IsCoordinate(B) ) { Read.bMoving = TRUE; Read.bShiftPartial = TRUE; E = B; continue; }
 			}
+			// (coordinates the walk does not follow to a set: an offset met on the way is no longer the read's)
 			Read.bMoving = TRUE;
+			Read.bShiftPartial = TRUE;
 			return;
 		}
+	}
+
+	/**
+	 * A sum's side that reaches no coordinate set, added to the read's offset times the tiling outside the sum (Sign: -1
+	 * for a subtracted side): sums and differences of constants and of one product of live values (a parameter, a mesh
+	 * emitter's colour); anything else makes the offset partial.
+	 */
+	void AddShift( FTexRead& Read, const FExpressionInput& Side, FLOAT Sign, INT Depth = 0 )
+	{
+		UMaterialExpression* E = Side.Expression;
+		if( !E )
+		{
+			return;
+		}
+		if( !Read.ShiftMover )
+		{
+			Read.ShiftMover = FindMover( E );
+		}
+		Read.bShiftAnimated = Read.bShiftAnimated || Animates( E );
+		if( Depth > 8 )
+		{
+			Read.bShiftPartial = TRUE;
+			return;
+		}
+		if( !Side.Mask && UniformKind(E) == UK_None && (E->IsA(UMaterialExpressionAdd::StaticClass()) || E->IsA(UMaterialExpressionSubtract::StaticClass())) )
+		{
+			const UBOOL bAdd = E->IsA(UMaterialExpressionAdd::StaticClass());
+			AddShift( Read, bAdd ? ((UMaterialExpressionAdd*)E)->A : ((UMaterialExpressionSubtract*)E)->A, Sign, Depth + 1 );
+			AddShift( Read, bAdd ? ((UMaterialExpressionAdd*)E)->B : ((UMaterialExpressionSubtract*)E)->B, bAdd ? Sign : -Sign, Depth + 1 );
+			return;
+		}
+		if( !ShiftReducible(Side) )
+		{
+			Read.bShiftPartial = TRUE;
+			return;
+		}
+		// (the walk's own record of what it could not reduce is the material's, not the offset's)
+		const FString SavedUnreduced = Unreduced;
+		const FTerm T = Reduce( Side, SRO_Alpha );
+		Unreduced = SavedUnreduced;
+		if( T.bNone || T.bZero )
+		{
+			return;
+		}
+		if( !T.IsFlat() || T.bUnknown || T.bFresnel || T.bViewDependent || T.bDepthFade || T.bTimesDropped || T.Dropped.Len() || T.Mask.Sample || T.Cube.Sample )
+		{
+			Read.bShiftPartial = TRUE;
+			return;
+		}
+		if( T.NumLive == 0 )
+		{
+			Read.Shift[0] += Sign * T.Const[0] * Read.TilingU;
+			Read.Shift[1] += Sign * T.Const[1] * Read.TilingV;
+			return;
+		}
+		if( Read.NumShiftLive || T.NumLive > 2 )
+		{
+			// (two products of live values do not make one)
+			Read.bShiftPartial = TRUE;
+			return;
+		}
+		Read.NumShiftLive = T.NumLive;
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			Read.ShiftLive[Index] = T.Live[Index];
+		}
+		Read.ShiftScale[0] = Sign * T.Const[0] * Read.TilingU;
+		Read.ShiftScale[1] = Sign * T.Const[1] * Read.TilingV;
+	}
+
+	/** Whether a subtree moves by itself: it reads the time, or has a panner or a rotator (a texture's read's coordinates included). */
+	UBOOL Animates( UMaterialExpression* E, INT Depth = 0 )
+	{
+		if( !E || Depth > 24 )
+		{
+			return FALSE;
+		}
+		if( E->IsA(UMaterialExpressionTime::StaticClass()) || E->IsA(UMaterialExpressionPanner::StaticClass()) || E->IsA(UMaterialExpressionRotator::StaticClass()) )
+		{
+			return TRUE;
+		}
+		if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) )
+		{
+			return Animates( SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression, Depth + 1 );
+		}
+		TArray<FExpressionInput*> Inputs;
+		InputsOf( E, Inputs );
+		for( INT Index=0; Index<Inputs.Num(); Index++ )
+		{
+			if( Animates( Inputs(Index)->Expression, Depth + 1 ) )
+			{
+				return TRUE;
+			}
+		}
+		return FALSE;
+	}
+
+	/** The first live value in a subtree: a parameter, or a mesh emitter's colour (the time is none). */
+	UMaterialExpression* FindMover( UMaterialExpression* E, INT Depth = 0 )
+	{
+		if( !E || Depth > 24 || E->IsA(UMaterialExpressionTextureSample::StaticClass()) )
+		{
+			return NULL;
+		}
+		if( E->IsA(UMaterialExpressionScalarParameter::StaticClass()) || E->IsA(UMaterialExpressionVectorParameter::StaticClass())
+		||	E->IsA(UMaterialExpressionMeshEmitterVertexColor::StaticClass()) )
+		{
+			return E;
+		}
+		if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) )
+		{
+			return FindMover( SwitchInput((UMaterialExpressionStaticSwitchParameter*)E)->Expression, Depth + 1 );
+		}
+		TArray<FExpressionInput*> Inputs;
+		InputsOf( E, Inputs );
+		for( INT Index=0; Index<Inputs.Num(); Index++ )
+		{
+			UMaterialExpression* Found = FindMover( Inputs(Index)->Expression, Depth + 1 );
+			if( Found )
+			{
+				return Found;
+			}
+		}
+		return NULL;
+	}
+
+	/**
+	 * Whether an offset's side is what Reduce makes an exact term of: constants and live values (not the time),
+	 * folded subtrees, products, static switches and masks of one channel or of the first ones.
+	 */
+	UBOOL ShiftReducible( const FExpressionInput& Input, INT Depth = 0 )
+	{
+		UMaterialExpression* E = Input.Expression;
+		if( !E || Depth > 24 )
+		{
+			return E == NULL;
+		}
+		if( Input.Mask && !LeadingMask(Input.MaskR,Input.MaskG,Input.MaskB,Input.MaskA) )
+		{
+			return FALSE;
+		}
+		if( ReadsTime(E) )
+		{
+			return FALSE;
+		}
+		if( UniformKind(E) != UK_None )
+		{
+			return TRUE;
+		}
+		if( E->IsA(UMaterialExpressionMultiply::StaticClass()) )
+		{
+			return ShiftReducible( ((UMaterialExpressionMultiply*)E)->A, Depth + 1 ) && ShiftReducible( ((UMaterialExpressionMultiply*)E)->B, Depth + 1 );
+		}
+		if( E->IsA(UMaterialExpressionStaticSwitchParameter::StaticClass()) )
+		{
+			return ShiftReducible( *SwitchInput((UMaterialExpressionStaticSwitchParameter*)E), Depth + 1 );
+		}
+		if( E->IsA(UMaterialExpressionComponentMask::StaticClass()) )
+		{
+			UMaterialExpressionComponentMask* M = (UMaterialExpressionComponentMask*)E;
+			return LeadingMask(M->R,M->G,M->B,M->A) && ShiftReducible( M->Input, Depth + 1 );
+		}
+		if( E->IsA(UMaterialExpressionStaticComponentMaskParameter::StaticClass()) )
+		{
+			UMaterialExpressionStaticComponentMaskParameter* M = (UMaterialExpressionStaticComponentMaskParameter*)E;
+			UBOOL Channels[4];
+			MaskValue( M, Channels );
+			return LeadingMask(Channels[0],Channels[1],Channels[2],Channels[3]) && ShiftReducible( M->Input, Depth + 1 );
+		}
+		return FALSE;
+	}
+
+	/** A mask that keeps one channel, or the first channels in order (a term's components are then the read's u and v). */
+	static UBOOL LeadingMask( UBOOL R, UBOOL G, UBOOL B, UBOOL A )
+	{
+		const INT Count = (R ? 1 : 0) + (G ? 1 : 0) + (B ? 1 : 0) + (A ? 1 : 0);
+		return Count == 1 || (R && G && (B || !A));
 	}
 
 	/** Whether a cube's coordinates are the reflection vector, perhaps scaled by constants (as Coordinates takes them). */
@@ -2323,7 +2521,26 @@ public:
 		{
 			Result += FString::Printf(TEXT("x%g,%g"),Read.TilingU,Read.TilingV);
 		}
-		return Result + (Read.CoordinateIndex ? TEXT("@1") : TEXT("")) + (Read.bMoving ? TEXT("~") : TEXT(""));
+		Result += FString(Read.CoordinateIndex ? TEXT("@1") : TEXT("")) + (Read.bMoving ? TEXT("~") : TEXT(""));
+		// (where a live value moves it: its offset, "+?" for a part the programs cannot evaluate)
+		if( Read.ShiftMover )
+		{
+			Result += FString::Printf(TEXT("+(%g,%g)"),Read.Shift[0],Read.Shift[1]);
+			if( Read.NumShiftLive )
+			{
+				Result += FString::Printf(TEXT("+(%g,%g)"),Read.ShiftScale[0],Read.ShiftScale[1]);
+				for( INT Index=0; Index<Read.NumShiftLive; Index++ )
+				{
+					Result += FString::Printf(TEXT("*live %s%s"),*Read.ShiftLive[Index].Expression->GetName(),
+						Read.ShiftLive[Index].Channel < 4 ? *FString::Printf(TEXT(".%c"),TEXT("RGBA")[Read.ShiftLive[Index].Channel]) : TEXT(""));
+				}
+			}
+			if( Read.bShiftPartial )
+			{
+				Result += TEXT("+?");
+			}
+		}
+		return Result;
 	}
 
 	FString Describe( const FTerm& T ) const
@@ -2398,7 +2615,7 @@ public:
 		return INDEX_NONE;
 	}
 
-	FSimpleTextureRead ToRead( const FTexRead& Read, FString& Lost ) const
+	FSimpleTextureRead ToRead( const FTexRead& Read, FString& Lost )
 	{
 		FSimpleTextureRead Out;
 		appMemzero( &Out, sizeof(Out) );
@@ -2409,6 +2626,22 @@ public:
 		Out.TilingU = Read.Sample ? Read.TilingU : 1.0f;
 		Out.TilingV = Read.Sample ? Read.TilingV : 1.0f;
 		Out.CoordinateIndex = Read.Sample ? Read.CoordinateIndex : 0;
+		// (an offset a live value moves, the programs can evaluate whole: constants, and the live values' product per draw)
+		FTerm Moving;
+		Moving.Const[0] = Moving.Const[1] = Moving.Const[2] = Moving.Const[3] = 0.0f;
+		if( Read.Sample && Read.NumShiftLive && !Read.bShiftPartial )
+		{
+			Out.Shift[0] = Read.Shift[0];
+			Out.Shift[1] = Read.Shift[1];
+			Moving.Const[0] = Read.ShiftScale[0];
+			Moving.Const[1] = Read.ShiftScale[1];
+			Moving.NumLive = Read.NumShiftLive;
+			for( INT Index=0; Index<Read.NumShiftLive; Index++ )
+			{
+				Moving.Live[Index] = Read.ShiftLive[Index];
+			}
+		}
+		Out.ShiftTint = ToTint( Moving, Lost );
 		if( Read.Sample && Out.Texture == INDEX_NONE )
 		{
 			Lost += FString::Printf(TEXT(" (%s: no sampler)"),*DescribeRead(Read));
@@ -2548,6 +2781,24 @@ static UBOOL RuleEmissiveTexture( const FReduced& M ) { return M.Emissive.Tex.Sa
 static UBOOL RuleEmissiveChannel( const FReduced& M ) { return M.Emissive.Tex.Sample != NULL; }
 static UBOOL RuleEmissiveTint( const FReduced& M )	{ return M.Emissive.IsPlain() && M.Emissive.VertexColor < 0; }
 static UBOOL RuleWaterSheet( const FReduced& M )	{ return RuleCube(M) && M.BlendMode == BLEND_Translucent; }
+
+/** A read whose offset the programs evaluate whole: constants and a product of live values, on a set they read. */
+static UBOOL ShiftFollowed( const FTexRead& Read )	{ return Read.NumShiftLive && !Read.bShiftPartial; }
+/** A mask a live value moves and nothing else does (a reveal): its read. */
+static const FTexRead* RevealRead( const FReduced& M )
+{
+	return (M.BlendMode == BLEND_Masked && !M.Opacity.bNone && M.Opacity.Tex.Sample && M.Opacity.Tex.ShiftMover && !M.Opacity.Tex.bShiftAnimated) ? &M.Opacity.Tex : NULL;
+}
+/** A reveal whose offset the programs cannot follow. */
+static UBOOL RuleOpacityRevealed( const FReduced& M )
+{
+	return RevealRead(M) && !ShiftFollowed(*RevealRead(M));
+}
+/** An emissive read moved by the live value that moves a reveal: its edge. */
+static UBOOL RuleEmissiveEdge( const FReduced& M )
+{
+	return RevealRead(M) && !M.Emissive.bNone && M.Emissive.Tex.Sample && M.Emissive.Tex.ShiftMover == RevealRead(M)->ShiftMover;
+}
 static UBOOL RuleOpaque( const FReduced& M )		{ return M.Opacity.bNone && (!M.bScene || M.BlendMode != BLEND_Translucent); }
 static UBOOL RuleOpacityFaded( const FReduced& M )	{ return !M.Opacity.bNone && (M.Opacity.bViewDependent || M.Opacity.bFresnel) && !M.Opacity.IsBlend() && !M.Opacity.bScene; }
 static UBOOL RuleOpacityChannel( const FReduced& M ) { return !M.Opacity.bNone && M.Opacity.Tex.Sample; }
@@ -2573,6 +2824,7 @@ static const FSimpleRule GSimpleRules[] =
 	{ SRS_Colour,	TEXT("flat-fallback"),		RuleAlways },			// a flat colour: the tint, else a texture's mean, never black
 	// Emissive beside a lit colour.
 	{ SRS_Emissive,	TEXT("emissive-none"),		RuleEmissiveNone },
+	{ SRS_Emissive,	TEXT("emissive-edge"),		RuleEmissiveEdge },		// a reveal's edge, which the programs read where it is not: left out, as at rest
 	{ SRS_Emissive,	TEXT("emissive-texture"),	RuleEmissiveTexture },
 	{ SRS_Emissive,	TEXT("emissive-channel"),	RuleEmissiveChannel },
 	{ SRS_Emissive,	TEXT("emissive-tint"),		RuleEmissiveTint },
@@ -2580,6 +2832,7 @@ static const FSimpleRule GSimpleRules[] =
 	// Alpha.
 	{ SRS_Opacity,	TEXT("opacity-water-sheet"),	RuleWaterSheet },	// a translucent colour that is a cube's reflection (water): a sheet at half
 	{ SRS_Opacity,	TEXT("opaque"),				RuleOpaque },			// none (a translucent scene reader's is the scene it shows)
+	{ SRS_Opacity,	TEXT("opacity-revealed"),	RuleOpacityRevealed },	// a reveal the programs cannot follow: the mesh whole, as the reveal leaves it
 	{ SRS_Opacity,	TEXT("opacity-view-faded"),	RuleOpacityFaded },		// times the view's direction (a rim, a camera angle): a quarter of what it reads
 	{ SRS_Opacity,	TEXT("opacity-channel"),	RuleOpacityChannel },
 	{ SRS_Opacity,	TEXT("opacity-tint"),		RuleOpacityTint },
@@ -2607,6 +2860,9 @@ void InitSimpleMaterialInfo( FSimpleMaterialInfo& Info )
 		Reads[Index]->Texture = INDEX_NONE;
 		Reads[Index]->Channel = SCH_Rgb;
 		Reads[Index]->TilingU = Reads[Index]->TilingV = 1.0f;
+		FSimpleTint& Shift = Reads[Index]->ShiftTint;
+		Shift.Vector[0] = Shift.Vector[1] = Shift.Scalar[0] = Shift.Scalar[1] = INDEX_NONE;
+		Shift.VectorChannel[0] = Shift.VectorChannel[1] = SCH_Rgb;
 	}
 	Info.EmissiveMask = Info.Base;
 	FSimpleTint* Tints[6] = { &Info.BaseTint, &Info.SecondTint, &Info.FactorTint, &Info.EmissiveTint, &Info.AlphaTint, &Info.ReflectTint };
@@ -2975,13 +3231,18 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			Info.AlphaSource = SAS_Constant;
 			Info.AlphaTint.Constant[0] = Info.AlphaTint.Constant[1] = Info.AlphaTint.Constant[2] = Info.AlphaTint.Constant[3] = 0.5f;
 		}
+		else if( Opacity == TEXT("opacity-revealed") )
+		{
+			// (the mask left out: alpha one, whatever the colour's texture holds in its alpha)
+			Info.AlphaSource = SAS_Constant;
+		}
 		else if( Opacity == TEXT("opacity-water-sheet") )
 		{
 			// (a sheet of the water's colour that shows some of what is under it, whatever the material's own opacity)
 			Info.AlphaSource = SAS_Constant;
 			Info.AlphaTint.Constant[0] = Info.AlphaTint.Constant[1] = Info.AlphaTint.Constant[2] = Info.AlphaTint.Constant[3] = 0.5f;
 		}
-		if( M.Opacity.bTimesDropped && Info.AlphaSource != SAS_One && Opacity != TEXT("opacity-water-sheet") )
+		if( M.Opacity.bTimesDropped && Info.AlphaSource != SAS_One && Opacity != TEXT("opacity-water-sheet") && Opacity != TEXT("opacity-revealed") )
 		{
 			// (an opacity times a texture it does not draw: at most opaque by its own read)
 			Info.AlphaTint.ViewFade = 1.0f;
@@ -2999,7 +3260,7 @@ static void BuildSimpleMaterialInfo( const FMaterial* Resource, UMaterial* Mater
 			// draw: a quarter of its opacity)
 			for( INT C=0; C<4; C++ ) { Info.AlphaTint.Constant[C] *= 0.25f; }
 		}
-		Info.bVertexAlpha = Info.bVertexAlpha && Info.AlphaSource != SAS_One;
+		Info.bVertexAlpha = Info.bVertexAlpha && Info.AlphaSource != SAS_One && Opacity != TEXT("opacity-revealed");
 	}
 
 	// The census: what must never be drawn.
