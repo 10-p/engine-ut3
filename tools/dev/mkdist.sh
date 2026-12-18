@@ -89,8 +89,8 @@ esac
 if [ $WIN = 1 ] && grep -q '^UT3_WITH_UNREALED:BOOL=ON' "$BUILD/CMakeCache.txt"; then
   for d in wxRC wxRes EditorRes; do cp -r "$REPO/Content/Binaries/$d" "$OUT/Binaries/$d"; done
   chmod -R u+w "$OUT/Binaries/wxRC" "$OUT/Binaries/wxRes" "$OUT/Binaries/EditorRes"
-  sed 's/$/\r/' "$REPO/tools/dev/dist-editor-windows.bat" > "$OUT/UnrealEd.bat"
-  sed 's/$/\r/' "$REPO/tools/dev/dist-playmap-windows.bat" > "$OUT/PlayMap.bat"
+  cp "$REPO/tools/dev/dist-editor-windows.bat" "$OUT/UnrealEd.bat"
+  cp "$REPO/tools/dev/dist-playmap-windows.bat" "$OUT/PlayMap.bat"
   if [ $LIN = 1 ]; then
     cp "$REPO/tools/dev/dist-editor-wine.sh" "$OUT/UnrealEd-wine.sh"; cp "$REPO/tools/dev/dist-playmap.sh" "$OUT/play-map.sh"
     chmod +x "$OUT/UnrealEd-wine.sh" "$OUT/play-map.sh"
