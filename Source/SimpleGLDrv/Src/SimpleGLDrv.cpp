@@ -1982,7 +1982,8 @@ static const ANSICHAR GParticlePixelText[] =
 
 // Terrain: the engine's terrain vertex factory (TerrainVertexFactory.usf, without its morphing between tessellation
 // levels), and the layers its material adds up: each a base texture mapped over the terrain's plane, times a
-// channel of a weight map, all of it times the light map.
+// channel of a weight map, all of it times the light map: its simple texture, or its three directional ones
+// weighed as at the flat normal (u_lit 2).
 static const ANSICHAR GTerrainVertexText[] =
 	"attribute vec4 in_Position;\n"
 	"uniform mat4 ViewProjectionMatrix;\nuniform mat4 LocalToWorld;\nuniform vec4 InvMaxTesselationLevel_ZScale;\nuniform vec4 InvTerrainSize_SectionBase;\n"
@@ -1997,7 +1998,7 @@ static const ANSICHAR GTerrainVertexText[] =
 static const ANSICHAR GTerrainPixelText[] =
 	"uniform sampler2D TextureBase0;\nuniform sampler2D TextureBase1;\nuniform sampler2D TextureBase2;\nuniform sampler2D TextureBase3;\n"
 	"uniform sampler2D TextureWeight0;\nuniform sampler2D TextureWeight1;\nuniform sampler2D TextureWeight2;\nuniform sampler2D TextureWeight3;\n"
-	"uniform sampler2D LightMapTextures;\nuniform vec4 LightMapScale;\nuniform float u_lit;\n"
+	"uniform sampler2D LightMapTextures;\nuniform sampler2D TextureLightMap1;\nuniform sampler2D TextureLightMap2;\nuniform vec4 LightMapScale[3];\nuniform float u_lit;\n"
 	"uniform vec4 u_weightmask[4];\nuniform vec4 u_layermap[4];\nuniform vec4 u_layerpan[4];\n"
 	"varying vec3 v_Local;\nvarying vec2 v_Weight;\nvarying vec2 v_LightMap;\n"
 	"vec3 Layer(sampler2D Base, sampler2D Weight, vec4 Mask, vec4 Map, vec4 Pan)\n{\n"
@@ -2009,8 +2010,9 @@ static const ANSICHAR GTerrainPixelText[] =
 	"\t\t+ Layer(TextureBase1, TextureWeight1, u_weightmask[1], u_layermap[1], u_layerpan[1])\n"
 	"\t\t+ Layer(TextureBase2, TextureWeight2, u_weightmask[2], u_layermap[2], u_layerpan[2])\n"
 	"\t\t+ Layer(TextureBase3, TextureWeight3, u_weightmask[3], u_layermap[3], u_layerpan[3]);\n"
-	"\tvec3 Light = mix(vec3(1.0), texture2D(LightMapTextures, v_LightMap).rgb * LightMapScale.rgb, u_lit);\n"
-	"\tgl_FragColor = vec4(Color * Light, 1.0);\n}\n";
+	"\tvec3 Light = texture2D(LightMapTextures, v_LightMap).rgb * LightMapScale[0].rgb;\n"
+	"\tif( u_lit > 1.5 ) { Light = (Light + texture2D(TextureLightMap1, v_LightMap).rgb * LightMapScale[1].rgb + texture2D(TextureLightMap2, v_LightMap).rgb * LightMapScale[2].rgb) * (1.0 / 3.0); }\n"
+	"\tgl_FragColor = vec4(Color * mix(vec3(1.0), Light, min(u_lit, 1.0)), 1.0);\n}\n";
 
 // Foliage: a mesh's vertices with their instance's place and axes beside them (FoliageVertexFactory.usf), lit by
 // the light map in its vertex stream; the pixel shader is the particles' (base texture times a colour).
@@ -2558,7 +2560,16 @@ void FSimpleGLDynamicRHI::ResolveNamedBinding(FSimpleNamedBinding& Binding,FOpen
 					MaterialSamplers[NumMaterialSamplers++].Unit = FirstUnit;
 				}
 			}
-			Binding.Lit = (SimplePassFlags & SPF_LightMapTexture) && PixelShader->FindConstant("LightMapTextures",TRUE) ? 1.0f : 0.0f;
+			// (a light map kept directional because its simple part is dark: its second and third textures on the
+			// units after the first, their scales in the registers after its)
+			const FOpenGLNamedConstant* LightMapSamplers = PixelShader->FindConstant("LightMapTextures",TRUE);
+			const FOpenGLNamedConstant* LightMapScales = PixelShader->FindConstant("LightMapScale");
+			const UBOOL bDirectional = (SimplePassFlags & SPF_DirectionalLightMap) && LightMapSamplers && LightMapScales && LightMapScales->Count >= 3;
+			Binding.Lit = (SimplePassFlags & SPF_LightMapTexture) && LightMapSamplers ? 1.0f : bDirectional ? 2.0f : 0.0f;
+			MaterialSamplers[NumMaterialSamplers].Name = "TextureLightMap1";
+			MaterialSamplers[NumMaterialSamplers++].Unit = bDirectional ? LightMapSamplers->Index + 1 : FirstUnit;
+			MaterialSamplers[NumMaterialSamplers].Name = "TextureLightMap2";
+			MaterialSamplers[NumMaterialSamplers++].Unit = bDirectional ? LightMapSamplers->Index + 2 : FirstUnit;
 			ProgramIndex = SMP_Terrain;
 		}
 		else if( bParticleStreams && bReads )

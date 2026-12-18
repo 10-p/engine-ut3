@@ -27,6 +27,8 @@ UBOOL GSimplePostGradeDraw = FALSE;
 struct FSimpleTextureContent
 {
 	FLOAT	Mean[3];
+	/** The colour's mean as the material's arithmetic sees it: an sRGB texture's decoded. */
+	FLOAT	LinearMean[3];
 	FLOAT	AlphaMean;
 	/** Nearly every texel is a unit vector around (0.5, 0.5, 1): a normal map, whatever its settings say. */
 	UBOOL	bNormalLike;
@@ -68,7 +70,8 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 	}
 	const INT SizeX = Texture->Mips(MipIndex).SizeX, SizeY = Texture->Mips(MipIndex).SizeY;
 	const BYTE* Bytes = (const BYTE*)Data;
-	DOUBLE Sum[3] = { 0, 0, 0 }, AlphaSum = 0;
+	DOUBLE Sum[3] = { 0, 0, 0 }, LinearSum[3] = { 0, 0, 0 }, AlphaSum = 0;
+	const UBOOL bSRGB = Texture->SRGB;
 	INT Count = 0, UnitCount = 0;
 	const UBOOL bDxt = Texture->Format == PF_DXT1 || Texture->Format == PF_DXT3 || Texture->Format == PF_DXT5;
 	if( bDxt )
@@ -95,6 +98,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 			{
 				const FLOAT* C = Colours[(Indices >> (Texel * 2)) & 3];
 				Sum[0] += C[0]; Sum[1] += C[1]; Sum[2] += C[2];
+				for( INT Channel=0; Channel<3; Channel++ ) { LinearSum[Channel] += bSRGB ? appPow(C[Channel],2.2f) : C[Channel]; }
 				AlphaSum += Texture->Format == PF_DXT5 ? Ends[(AlphaBits >> (Texel * 3)) & 7] : Texture->Format == PF_DXT3 ? ((A[Texel / 2] >> ((Texel & 1) * 4)) & 15) / 15.0f : 1.0f;
 				const FLOAT X = C[0] * 2 - 1, Y = C[1] * 2 - 1, Z = C[2] * 2 - 1;
 				UnitCount += Abs(appSqrt(X * X + Y * Y + Z * Z) - 1.0f) < 0.2f ? 1 : 0;
@@ -111,6 +115,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 			// (A8R8G8B8 is stored blue first)
 			const FLOAT C[3] = { T[TexelBytes == 4 ? 2 : 0] / 255.0f, T[TexelBytes == 4 ? 1 : 0] / 255.0f, T[0] / 255.0f };
 			Sum[0] += C[0]; Sum[1] += C[1]; Sum[2] += C[2];
+			for( INT Channel=0; Channel<3; Channel++ ) { LinearSum[Channel] += bSRGB ? appPow(C[Channel],2.2f) : C[Channel]; }
 			AlphaSum += TexelBytes == 4 ? T[3] / 255.0f : 1.0f;
 			const FLOAT X = C[0] * 2 - 1, Y = C[1] * 2 - 1, Z = C[2] * 2 - 1;
 			UnitCount += Abs(appSqrt(X * X + Y * Y + Z * Z) - 1.0f) < 0.2f ? 1 : 0;
@@ -125,6 +130,7 @@ void NoteSimpleTextureContent( const UTexture2D* Texture, INT MipIndex, const vo
 	for( INT Channel=0; Channel<3; Channel++ )
 	{
 		Content.Mean[Channel] = (FLOAT)(Sum[Channel] / Count);
+		Content.LinearMean[Channel] = (FLOAT)(LinearSum[Channel] / Count);
 	}
 	Content.AlphaMean = (FLOAT)(AlphaSum / Count);
 	Content.bNormalLike = UnitCount >= Count * 9 / 10 && Content.Mean[2] > 0.75f
@@ -871,10 +877,50 @@ public:
 				Low = (!L.bNone && L.IsFlat() && !L.NumLive) ? L.Const[0] : -BIG_NUMBER;
 				High = (!H.bNone && H.IsFlat() && !H.NumLive) ? H.Const[0] : BIG_NUMBER;
 			}
+			const UBOOL bColour = Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow;
+			FLOAT Scaled[3] = { 0.0f, 0.0f, 0.0f };
+			UBOOL bScaledPast = FALSE;
+			if( (bColour || Role == SRO_Alpha || Role == SRO_Opacity) && Low > -BIG_NUMBER && High < BIG_NUMBER && T.Tex.Sample && !T.IsBlend()
+				&& ReadSeen( T.Tex ) && (!T.Mask.Sample || ReadSeen( T.Mask )) && !T.Cube.Sample && T.VertexColor < 0 && !T.bScene && !T.bGeometry && !T.bUnknown && !T.bViewDependent && !T.bFresnel && !T.bDepthFade )
+			{
+				// (the read's mean as the material's arithmetic sees it, times its mask's and its scale: its constants and
+				// live values at their defaults)
+				FLOAT K[3], Mean[3], MaskMean[3] = { 1.0f, 1.0f, 1.0f };
+				ScaleOf( T, K );
+				ReadShaderMean( T.Tex, Mean );
+				if( T.Mask.Sample )
+				{
+					ReadShaderMean( T.Mask, MaskMean );
+				}
+				const FLOAT Span = High - Low;
+				UBOOL bAtBound = TRUE, bFarPast = TRUE;
+				for( INT C=0; C<3; C++ )
+				{
+					Scaled[C] = K[C] * Mean[C] * MaskMean[0];
+					bAtBound = bAtBound && (Scaled[C] <= Low || Scaled[C] >= High);
+					bFarPast = bFarPast && (Scaled[C] <= Low - Span || Scaled[C] >= High + Span);
+				}
+				bScaledPast = Max( Max(Abs(K[0]),Abs(K[1])), Abs(K[2]) ) >= 4.0f * Span
+					&& ((Role == SRO_Diffuse && Low <= 0.0f) || (bColour && Low > 0.0f && bAtBound) || bFarPast);
+			}
 			if( T.IsFlat() && !T.NumLive )
 			{
 				for( INT C=0; C<4; C++ ) { T.Const[C] = Clamp( T.Const[C], Low, High ); }
 				T.bZero = Abs(T.Const[0]) < 1e-6f && Abs(T.Const[1]) < 1e-6f && Abs(T.Const[2]) < 1e-6f;
+			}
+			else if( bScaledPast )
+			{
+				// (a read scaled at least four times the bounds' span, at its mean: a diffuse colour's down to zero, which
+				// the programs cannot clamp and would draw saturated; a colour's held above zero where its mean holds it
+				// at a bound (else a modulation drawn as one, below); any other where its mean lies a span past a bound,
+				// at that bound almost everywhere (an emissive's shape, a factor or an opacity, which the programs
+				// clamp themselves, otherwise stay))
+				FTerm Flat;
+				for( INT C=0; C<3; C++ ) { Flat.Const[C] = Clamp( Scaled[C], Low, High ); }
+				Flat.Const[3] = Flat.Const[0];
+				Flat.bZero = Abs(Flat.Const[0]) < 1e-6f && Abs(Flat.Const[1]) < 1e-6f && Abs(Flat.Const[2]) < 1e-6f;
+				Flat.Drop( Describe(T) + TEXT(" at its mean, clamped") );
+				return Flat;
 			}
 			else if( (Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow) && Low > 0.0f && (T.Tex.Sample || T.Mask.Sample)
 				&& !T.IsBlend() && T.VertexColor < 0 && !T.bScene && !T.bDepthFade && !T.bFresnel && !T.bGeometry && !T.bViewDependent )
@@ -1723,6 +1769,12 @@ public:
 	}
 
 	/** A + B: a term zero by default adds nothing; the scene added to a term that reads it is that term plus the scene; the scene added to a colour leaves the colour (flagged as reading it); a flat term plus a direction follows the view; a colour's term drawn dark for the programs' cap gives way to a texture's term that carries its light; a term that follows the view gives way to one that does not; a blend takes it in each branch; a constant plus a texture's channel is that channel offset (OffsetSum); else the dominant one. */
+	/** A term of constants and live values alone: no read, cube, blend, scene, direction or fade. */
+	static UBOOL IsConstantsTerm( const FTerm& T )
+	{
+		return T.IsFlat() && !T.Cube.Sample && !T.bUnknown && !T.bFresnel && !T.bViewDependent && !T.bDepthFade;
+	}
+
 	FTerm Add( FTerm A, FTerm B, UBOOL bPreferFirst, INT Role )
 	{
 		if( A.bNone || A.bZero ) { return B; }
@@ -1804,6 +1856,25 @@ public:
 			T.Drop( Describe(B) );
 			return T;
 		}
+		if( (Role == SRO_Diffuse || Role == SRO_Emissive || Role == SRO_Glow) && !bPreferFirst && IsConstantsTerm(A) && IsConstantsTerm(B)
+			&& (!A.NumLive || !B.NumLive) )
+		{
+			// (a colour's two terms of constants and live values, one of constants alone that carries at least the
+			// other's light: their sum, the other's live values at their defaults)
+			const FTerm& Fixed = !A.NumLive ? A : B;
+			const FTerm& Other = !A.NumLive ? B : A;
+			const FLOAT FixedLight = DrawnLight(Fixed), OtherLight = DrawnLight(Other);
+			if( FixedLight >= 0.0f && OtherLight >= 0.0f && FixedLight >= OtherLight )
+			{
+				FLOAT K[3];
+				ScaleOf( Other, K );
+				FTerm T = Fixed;
+				for( INT C=0; C<3; C++ ) { T.Const[C] += K[C]; }
+				T.bZero = FALSE;
+				T.Drop( Describe(Other) + TEXT(" at its defaults") );
+				return T;
+			}
+		}
 		const FTerm Both[2] = { A, B };
 		return Dominant( Both, 2, SRO_Diffuse );
 	}
@@ -1823,10 +1894,84 @@ public:
 		}
 		if( T.Tex.Sample )
 		{
-			// (one minus (read + offset) is one minus the read, less the offset)
+			// (one minus (read + offset) is one minus the read, less the offset; one minus k times a read is k times
+			// one minus the read, less one less 1/k: k, the constants and live values at their defaults, stays outside)
+			FLOAT K[3];
+			ScaleOf( T, K );
+			const UBOOL bScaled = !T.Mask.Sample && Abs(K[0]) > 1e-4f && Abs(K[0] - 1.0f) > 1e-4f
+				&& Abs(K[1] - K[0]) <= 1e-3f * Abs(K[0]) && Abs(K[2] - K[0]) <= 1e-3f * Abs(K[0]);
 			T.Tex.bOneMinus = !T.Tex.bOneMinus;
-			T.Tex.Offset = -T.Tex.Offset;
+			T.Tex.Offset = -T.Tex.Offset + (bScaled ? 1.0f / K[0] - 1.0f : 0.0f);
 		}
+		return T;
+	}
+
+	/** A term's scale: its constants times its live values at their defaults (one for those that read the time). */
+	void ScaleOf( const FTerm& T, FLOAT Out[3] )
+	{
+		for( INT C=0; C<3; C++ ) { Out[C] = T.Const[C]; }
+		for( INT Index=0; Index<T.NumLive; Index++ )
+		{
+			if( ReadsTime( T.Live[Index].Expression ) )
+			{
+				continue;
+			}
+			FLOAT Live[4];
+			Evaluate( T.Live[Index].Expression, FALSE, Live );
+			const BYTE Channel = T.Live[Index].Channel;
+			for( INT C=0; C<3; C++ ) { Out[C] *= Channel < 4 ? Live[Channel] : Live[C]; }
+		}
+	}
+
+	/** Whether the 2D texture a read takes its mean of was seen (and is no normal map). */
+	static UBOOL ReadSeen( const FTexRead& Read )
+	{
+		UTexture2D* Texture2D = Cast<UTexture2D>(Read.Value);
+		const FSimpleTextureContent* Content = Texture2D ? GSimpleTextureContents.Find(Texture2D) : NULL;
+		return Content && !Content->bNormalLike;
+	}
+
+	/**
+	 * A seen read's mean as the material's arithmetic sees it, an sRGB texture's colour decoded (its alpha as stored),
+	 * per channel for a colour read; its one minus and offset taken.
+	 */
+	static void ReadShaderMean( const FTexRead& Read, FLOAT Out[3] )
+	{
+		if( Read.Channel == 3 )
+		{
+			Out[0] = Out[1] = Out[2] = ReadMean( Read );
+			return;
+		}
+		UTexture2D* Texture2D = Cast<UTexture2D>(Read.Value);
+		const FSimpleTextureContent* Content = Texture2D ? GSimpleTextureContents.Find(Texture2D) : NULL;
+		FLOAT Linear[3] = { 0.5f, 0.5f, 0.5f };
+		if( Content && !Content->bNormalLike )
+		{
+			for( INT C=0; C<3; C++ ) { Linear[C] = Content->LinearMean[C]; }
+		}
+		for( INT C=0; C<3; C++ )
+		{
+			const FLOAT V = Read.Channel == SCH_Rgb ? Linear[C] : Read.Channel == SCH_Luminance ? Linear[0] * 0.3f + Linear[1] * 0.59f + Linear[2] * 0.11f
+				: Linear[Min<INT>(Read.Channel,2)];
+			Out[C] = (Read.bOneMinus ? 1.0f - V : V) + Read.Offset;
+		}
+	}
+
+	/**
+	 * A blend's branch times a mask: the blend programs read none, so the mask at its mean in the branch's constants
+	 * (a mask whose texture was not seen stays, left out by the programs).
+	 */
+	static FTerm MaskAtMean( const FTerm& In )
+	{
+		if( In.bNone || In.IsBlend() || !In.Mask.Sample || !ReadSeen( In.Mask ) )
+		{
+			return In;
+		}
+		FTerm T = In;
+		const FLOAT Mean = ReadMean( T.Mask );
+		for( INT C=0; C<3; C++ ) { T.Const[C] *= Mean; }
+		T.Drop( FString(TEXT("x mask ")) + DescribeRead(T.Mask) + TEXT(" at its mean") );
+		appMemzero( &T.Mask, sizeof(T.Mask) );
 		return T;
 	}
 
@@ -2129,8 +2274,8 @@ public:
 		{
 			return PickBranch( T, Role );
 		}
-		T.BlendA = Keep( CubeAtMean(A) );
-		T.BlendB = Keep( CubeAtMean(B) );
+		T.BlendA = Keep( MaskAtMean(CubeAtMean(A)) );
+		T.BlendB = Keep( MaskAtMean(CubeAtMean(B)) );
 		return T;
 	}
 

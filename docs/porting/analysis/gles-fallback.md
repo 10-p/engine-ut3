@@ -103,15 +103,24 @@ the mobile samplers at the texture units the engine bound.
     are is kept (a repeated, stretched or moving one is a detail). A blend factor that follows the view's
     direction (a fresnel rim among them) is no constant: the branch the score likes is drawn, marked as changing
     with the view; so is a texture read at coordinates computed from the view's direction (a side light by the
-    view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped; a
-    texture's term a colour clamps above zero is a modulation the programs cannot bound, drawn as one. Of a sum,
+    view-space normal, a falloff by the camera angle). A constant between constant bounds is clamped. A read
+    scaled at least four times the bounds' span (its scale: the constants and live values at their defaults) is
+    the clamped value at its mean, its mask's mean too, as the material's arithmetic sees them (textures seen, an
+    sRGB texture's colour decoded), where it is a diffuse colour's down to zero (which the programs cannot clamp
+    and would draw saturated), a colour's held above zero whose mean holds it at a bound, or any other whose mean
+    lies a span past a bound (at that bound almost everywhere; an emissive's shape stays, and the programs clamp a
+    factor or an opacity to zero and one themselves); a texture's term a colour clamps above zero otherwise is a
+    modulation the programs cannot bound, drawn as one.
+    One minus k times a read keeps k outside: k times one minus the read, less one less 1/k. Of a sum,
     a term a parameter scales by zero by default is left out (a colour the material adds only when it is set); of
     a colour's or an emissive's sum, a term the programs draw dark for their cap (its constant capped for a texture
     they do not draw) gives way to a texture's term that carries four times its light (its mean light as drawn:
     its constant and live values' defaults, at most full brightness where the programs cap it, times its
     texture's and its mask's means, a normal map's read none, both textures seen; dark is under a twentieth),
-    so it is never drawn alone, black, where the sum glows; and a term that follows the view gives way to one
-    that does not (a character's team glow before its side light).
+    so it is never drawn alone, black, where the sum glows; a term that follows the view gives way to one
+    that does not (a character's team glow before its side light); and of two terms of constants and live values
+    alone, one of constants alone that carries at least the other's light is the sum, the other's live values at
+    their defaults.
     A blend by a texture's channel times constants that never reach a half draws its first term; a blend by a
     texture's channel times that same channel is its second term times it (its first where one of them is one
     minus the channel), as where the channel is lit the blend is that term. A mesh emitter's
@@ -177,6 +186,8 @@ the mobile samplers at the texture units the engine bound.
   whatever its own (`opacity-water-sheet`). A term times a cube it does not draw takes the cube's mean colour, and so
   does a blend's branch that is a cube's term (the blend programs read no cube); read by the reflection vector as the
   material computes it, in tangent space, that branch takes the mean of the cube's +Z face, where that vector points.
+  A branch times a mask takes the mask's mean in its constants (a texture seen): the blend programs read no mask in a
+  branch.
 
 What it covers now: opaque and masked materials on the local vertex factory (static meshes, BSP), with a
 light-map texture or a vertex light map of the simple policies, with the base pass's sky light, or unlit; a colour
@@ -189,7 +200,9 @@ bucket. A light map whose simple part is dark where its directional parts are li
 quarter of their sum over the root of three, by the scale vectors: a fence lit from behind) is drawn from its
 directional parts at the flat normal: a vertex light map's simple samples are made again from its directional ones
 as it loads, a texture light map keeps its three directional textures, which the mobile program reads and sums
-(`SF_DirectionalLightMap`). Everything else is drawn by the translated shaders as before: skinned meshes, terrain, particles,
+(`SF_DirectionalLightMap`). A terrain's light map keeps them always, and the terrain program sums them the same way:
+its simple part draws open ground brighter than the game's directional light (Suspense's grass under the cliff,
+Avalanche's slopes). Everything else is drawn by the translated shaders as before: skinned meshes, terrain, particles,
 decals, SpeedTree, translucent and distorting materials, materials without a base texture, depth, shadow, light,
 fog and post-process passes.
 
@@ -254,7 +267,7 @@ What draws there:
 | Skeletal meshes (players, weapons in hand) | the same pair with `USE_GPU_SKINNING`: the engine's bone registers are the pair's `BoneMatrices`, three rows a bone; in a light environment lit as below ("Light"), without one by its sky light, or at its texture's brightness where it has none |
 | Translucent, additive and modulating materials | the same pair in the blend state the engine set, with the rules' colour and alpha; an additive material's colour times its opacity, as the engine's base pass gives it |
 | Particles: sprites, sprites with sub-images, beams and trails | three vertex shaders written after the engine's vertex factories (`ParticleSpriteVertexFactory.usf`, `ParticleBeamTrailVertexFactory.usf`), one pixel shader: the material's colour and alpha as the rules say (the mobile programs' lines, in variants by feature), times the particle's colour |
-| Terrain | a vertex shader after `TerrainVertexFactory.usf` (without its morphing between tessellation levels) and a pixel shader that adds up to four layers: each layer's base texture mapped over the terrain's plane as the layer says, times its channel of a weight map, all times the light map. The engine describes the layers (`FTerrainMaterialResource::DescribeSimpleTerrain`) |
+| Terrain | a vertex shader after `TerrainVertexFactory.usf` (without its morphing between tessellation levels) and a pixel shader that adds up to four layers: each layer's base texture mapped over the terrain's plane as the layer says, times its channel of a weight map, all times the light map (its three directional textures summed as at the flat normal, or its simple texture). The engine describes the layers (`FTerrainMaterialResource::DescribeSimpleTerrain`) |
 | Trees (SpeedTree) | four vertex shaders after the branch, leaf card, leaf mesh and billboard factories: branches and fronds with the wind, a leaf card facing the camera, a leaf mesh at its place (both without the rocking and each leaf's own turn), a billboard cut by its fade value; lit by the light map in the vertex stream |
 | Foliage (grass on terrain, foliage components) | a vertex shader after `FoliageVertexFactory.usf` (an instance's place and axes beside each vertex), instanced through `ANGLE_instanced_arrays`: the engine only draws foliage instanced |
 | The canvas: HUD, menus, text | programs written after `SimpleElementVertexShader.usf` and the three pixel shaders of `SimpleElementPixelShader.usf` |

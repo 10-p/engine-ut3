@@ -9021,6 +9021,82 @@ under it; when the page lost the focus the movie's own sound stopped and the mus
   going from 21.2 to 29.1 s; after, 0 under the intro (5.3 to 18.3 s), the game heard again when the tutorial after it
   ends, and the next level's sounds playing at their volume. The startup logos, `-nomovie` and the audio unit pass.
 
+## The sound off while the tab is hidden
+
+- The UE2 pages (engine-ut2004, -ut2003, -uc2, -uc1, -u2, -xmp) silence the game while the tab is hidden: a
+  `visibilitychange` callback registered on the engine's thread sets the OpenAL listener's gain to 0, and back to 1 when
+  the tab shows (engine-uc2's notes that its device sets each source's gain, never the listener's). This page had
+  nothing of the kind:
+  the game, and a movie's sound, played on in a hidden tab (a blur only muted a movie, `SDL2Viewport`'s focus rule).
+- `UALAudioDevice` sets no listener gain either (each source's, and the movie stream's, `AL_GAIN`), so it now does the
+  same in the page: `Init` registers the callback once its context is current, and applies the state at once if the tab
+  is hidden already; `Teardown` unregisters it. The game ticks on. Under `-UFRONTLOG` each change logs
+  `ALAudio: the tab is hidden: sound off` / `... shown: sound on`.
+
+## The four outliers: one minus a scaled read, a clamp at its mean, a blend branch's mask, the terrain's light
+
+The sweep's four worst views after the three rules: ShangriLa V5 (yellow floor tiles), Sandstorm V1 (a black pool on a
+white floor), ShangriLa V4 (a white wall) and Suspense V6 (grass about twice its texture where UT3GL draws half).
+
+**One minus a scaled read.** The variation floors and walls (`M_LT_Floors_BSP_Organic05b_TileBreak_Yellow`,
+`M_NEC_Base_BSP_Master`, `M_Shader_Complex` and their kin) compute `Color x clamp(1 - k(v + 0.004), 0, 1) +
+clamp(k(v + 0.004), 0.5, 5)` of a variation mask v, k = `VariationMultiply` (100 by default). One minus k times a read
+was one minus the read, times k: the colour times about 100, saturated. It is now k times one minus the read, less one
+less 1/k (`OneMinus`; k the constants and live values at their defaults, `ScaleOf`).
+
+**A clamp at its mean.** The programs cannot clamp a colour's read. The shader reads an sRGB texture decoded: a
+texture's content notes its decoded mean beside its stored one (`FSimpleTextureContent::LinearMean`), and a clamp of a
+read scaled at least four times the bounds' span is the clamped value at that mean (`ReadShaderMean`) where it is a
+diffuse colour's down to zero, a colour's held above zero whose mean holds it at a bound, or any other whose mean lies a
+span past a bound (an emissive's shape, a factor and an opacity, which the programs clamp themselves, stay). Inside its
+bounds a modulation held above zero is one, as before. The read and its mask must have been seen (`ReadSeen`). Of a
+colour's two terms of constants and live values alone, one of constants that carries at least the other's light is
+their sum (the floors' clamp near one plus their colour times a quarter: the colour alone before). `T_ASC_Base_BSP_Plaster_S`
+(the variation mask) reads 0.077 red as stored and 0.0050 decoded over its full 1024 texels, so at k = 100 the clamps sit
+near their thresholds, not past them: at the stored mean the floors drew five times their texture. The smallest level
+the engine notes reads 0.0035 decoded: a clamp's mean there runs about a quarter low.
+
+**A blend branch's mask.** The blend programs read no mask in a branch; it was lost (`M_ASC_Walls_SM`'s brick red times
+12 drew as 12). A branch's mask whose texture was seen goes into its constants at its stored mean (`MaskAtMean`): 4.65.
+
+**The terrain's light.** A diag build (`diag/simplegl-terrain-light`, not to be merged) logged Suspense's terrain
+bindings: the base pass with the simple light-map texture (pass flags 3), lit, scales about 4.2; the light alone drew
+white at V6. The meshes' simple-part rule (`SimpleIsDark`) keeps those light maps simple: their simple part is not dark.
+Kept directional on a switch and summed as at the flat normal, V6 fell from 67.3 to 38.9, Suspense V2 and V3 and all six
+Avalanche views fell, Torlan, Dusk and Islander held. A terrain's light map now keeps its three directional textures in
+the simple tier and the terrain program sums them (`u_lit` 2): two texture reads more on terrain.
+
+Census (retail / mods): 103 / 182 descriptions change; the counters stay 0, 0 and 0. The census now names a
+parameter's default texture imported from another package as that package knows it, so the variation masks are seen.
+Engine against mirror over the final build's 86 views and its plans: 869 agree, none disagrees, 83 not in the census;
+on the merged build (main's movie fixes in) 285 agree, none disagrees, 3 not in the census over ShangriLa, Sanctuary
+and Suspense.
+
+Sweep (86 views, against main's captures): black 0.251% -> 0.233%, distance 19.190 -> 16.151; without the three moving
+views 0.190% -> 0.162% and 18.907 -> 15.759; 30 views closer by more than 0.25. The outliers: ShangriLa V5 101.6 ->
+42.8 (no yellow tiles), V4 78.1 -> 42.4 (a grey wall, not white), Sandstorm V1 97.2 -> 72.8 (no black pool; the floor
+is an instance, `MI_NEC_Base_BSP_Tiles_Red`, whose `VariationMultiply` 5.7 and `VariationPower` 0.48 the description,
+made at the material's defaults, does not see: teal tiles where UT3GL draws them dark red-brown), Suspense V6 67.3 ->
+38.9. Also Islander V3 10.2 -> 5.4, V4 34.5 -> 12.0, Sanctuary V6 18.2 -> 9.0, Avalanche V2 24.4 -> 16.4, HeatRay V2
+20.9 -> 15.9. Farther by more than 0.1: Sanctuary V1 +0.99 (its movers), Islander V6 +0.19, Necropolis V2 +0.18.
+Islander V6's ceiling panel beside the lamp is `M_LT_Floors_BSP_Dark_TileBreak_02` at its constants: main drew it
+brighter than UT3GL (92, 94, 99 against 63, 60, 66), now darker (17, 17, 34); the lamp's own light, a per-light pass
+the tier leaves out, lights it in UT3GL. Necropolis V2 is `M_NEC_Walls_SM_TURK182` at its clamp's low bound 0.7: the
+wall's mean is UT3GL's (29, 25, 15 against 29, 26, 16; main 35, 30, 19), its contrast is not. An earlier rule set took a
+modulation inside its bounds at its clamped mean too; it drew Torlan's bridge concrete, Dusk's and Arsenal's floors
+darker (Torlan V4 +1.64); as one again they are as main draws them (Torlan V4 6.74 -> 6.73, Dusk V5 20.5 -> 18.6,
+Arsenal V1 8.37 -> 8.37).
+
+Decided surfaces: A4 36.50 -> 36.49; S6 12.67 -> 12.67; O1 and O3 move only in the held weapon and the orb; S5's
+waterfalls and river sheet as before, its foreground terrain darker and nearer UT3GL (34.6 -> 25.8); Tokyo V5 37.43 ->
+37.41. Arsenal's G4 and G6 (damage and death flashes) differ with the hit each run takes (in one run none landed).
+Sheet: UT3GL | live | branch for the four outliers, Torlan V4, Dusk V5, Arsenal V1, Necropolis V2 and S5's terrain.
+
+The terrain's two reads, A main's rules against B the branch side by side at once, 2560x1440, two rounds at a Suspense
+terrain spot and at Torlan's (the sweep's V6 and V1 spots are views, not places a pawn stands), on a machine six agents
+were loading: Suspense 8.3 / 8.5 and 34.9 / 57.7 fps, Torlan 20.2 / 20.0 and 6.5 / 5.8 fps (A / B). The load moves
+each pair more than the reads could: no cost shows above it.
+
 ## SimpleGL's programs: compiled in parallel, asked for ahead
 
 The owner: SimpleGL hitches when something appears for the first time (a weapon brought out or fired, a new area);

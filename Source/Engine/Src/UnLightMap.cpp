@@ -79,6 +79,9 @@ void FLightMap::Serialize(FArchive& Ar)
 	Ar << LightGuids;
 }
 
+/** Set while a terrain's light map loads: the simple shader tier keeps it directional (FLightMap2D::Serialize). */
+UBOOL GSimpleTerrainLightMap = FALSE;
+
 UBOOL FLightMap::SimpleIsDark(const FVector4* ScaleVectors) const
 {
 	// (the simple part is the light at the flat normal; the directional parts there give their sum over the root of three.
@@ -680,8 +683,10 @@ void FLightMap2D::Serialize(FArchive& Ar)
 
 	Ar << CoordinateScale << CoordinateBias;
 
-	// (the simple tier draws such a light map from its three directional textures)
-	if( Ar.IsLoading() && Textures[0] && Textures[1] && Textures[2] && SimpleIsDark( ScaleVectors ) )
+	// (the simple tier draws such a light map from its three directional textures, and every terrain's: its simple
+	// part draws open ground brighter than the game's directional light)
+	const UBOOL bSimpleTerrain = GSimpleTerrainLightMap && !bAllowDirectionalLightMaps && GRHISimpleMaterialHook && !GIsEditor;
+	if( Ar.IsLoading() && Textures[0] && Textures[1] && Textures[2] && (bSimpleTerrain || SimpleIsDark( ScaleVectors )) )
 	{
 		bAllowDirectionalLightMaps = TRUE;
 	}
