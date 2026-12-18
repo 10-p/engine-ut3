@@ -157,6 +157,7 @@ enum ESimpleFeatures
 	SF_EnvironmentCube	= 0x4000000,	// the colour a cube map in the reflection: Epic's environment map, a cube read in tangent space
 	SF_DirectionalLightMap = 0x8000000,	// with SF_LightMap: the light map's three directional textures, weighed as at the flat normal
 	SF_EnvironmentLight	= 0x10000000,	// with SF_SkyLight: a light environment's representative light, per vertex (Epic's dynamic directional light)
+	SF_AlphaShift		= 0x20000000,	// the alpha's read moved by an offset a live value gives (a reveal), from a uniform
 };
 enum { SF_EmissiveChannelShift = 19 };
 
@@ -507,6 +508,10 @@ static void AppendSimpleMaterialLines(TArray<ANSICHAR>& Prefix,TArray<ANSICHAR>&
 		AppendText(Prefix,(Features & SF_AlphaSecondUV) ? "uniform mediump vec4 SimpleAlphaSelect;\n"
 			: "uniform sampler2D SimpleTextureAlpha;\nuniform mediump vec4 SimpleAlphaSelect;\nuniform highp vec2 SimpleAlphaTiling;\n");
 	}
+	if( Features & SF_AlphaShift )
+	{
+		AppendText(Prefix,"\nuniform highp vec2 SimpleAlphaShift;\n");
+	}
 	if( Features & SF_EmissiveMask )
 	{
 		AppendText(Prefix,"\nuniform sampler2D SimpleTextureEmissiveMask;\nuniform mediump vec4 SimpleEmissiveMaskSelect;\nuniform mediump float SimpleEmissiveMaskBias;\nuniform highp vec2 SimpleEmissiveMaskTiling;\n");
@@ -547,7 +552,14 @@ static void AppendSimpleMaterialLines(TArray<ANSICHAR>& Prefix,TArray<ANSICHAR>&
 	}
 	else if( Features & SF_AlphaSelect )
 	{
-		ReplaceInText(Body,"ALPHAKILL( AlphaVal )","AlphaVal = dot(texture2D( SimpleTextureAlpha, FinalBaseUV * SimpleAlphaTiling ), SimpleAlphaSelect) + SimpleAlphaBias;\n\t\t\tALPHAKILL( AlphaVal )");
+		ReplaceInText(Body,"ALPHAKILL( AlphaVal )",(Features & SF_AlphaShift)
+			? "AlphaVal = dot(texture2D( SimpleTextureAlpha, FinalBaseUV * SimpleAlphaTiling + SimpleAlphaShift ), SimpleAlphaSelect) + SimpleAlphaBias;\n\t\t\tALPHAKILL( AlphaVal )"
+			: "AlphaVal = dot(texture2D( SimpleTextureAlpha, FinalBaseUV * SimpleAlphaTiling ), SimpleAlphaSelect) + SimpleAlphaBias;\n\t\t\tALPHAKILL( AlphaVal )");
+	}
+	if( (Features & SF_AlphaShift) && (Features & SF_AlphaFromMask) )
+	{
+		// (the mask texture's read is the alpha's)
+		ReplaceInText(Body,"texture2D( TextureMask, UVMask )","texture2D( TextureMask, UVMask + SimpleAlphaShift )");
 	}
 	else if( (Features & (SF_SecondOnUV1 | SF_FactorOnUV1)) && !(Features & SF_AlphaFromMask) )
 	{
@@ -784,6 +796,7 @@ void FSimpleGLDynamicRHI::FinishSimpleProgram(FOpenGLSimpleProgram* Program)
 	Program->SimpleEmissiveMaskSelect = GL.GetUniformLocation(Object,"SimpleEmissiveMaskSelect");
 	Program->SimpleEmissiveMaskBias = GL.GetUniformLocation(Object,"SimpleEmissiveMaskBias");
 	Program->SimpleEmissiveMaskTiling = GL.GetUniformLocation(Object,"SimpleEmissiveMaskTiling");
+	Program->SimpleAlphaShift = GL.GetUniformLocation(Object,"SimpleAlphaShift");
 	Program->TextureEnvironment = GL.GetUniformLocation(Object,"TextureEnvironment");
 	Program->EnvironmentParameters = GL.GetUniformLocation(Object,"EnvironmentParameters");
 	Program->EnvironmentColorScale = GL.GetUniformLocation(Object,"EnvironmentColorScale");
@@ -1015,7 +1028,8 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 	Reads.Tints[STS_Factor] = &Material.FactorTint;
 	Reads.Tints[STS_Alpha] = &Material.AlphaTint;
 	Reads.Tints[STS_Emissive] = &Material.EmissiveTint;
-	for( INT Slot=0; Slot<5; Slot++ )
+	Reads.Tints[STS_AlphaShift] = &Material.AlphaRead.ShiftTint;
+	for( INT Slot=0; Slot<STS_Count; Slot++ )
 	{
 		ResolveSimpleTint(PixelShader,*Reads.Tints[Slot],NumRegisters,Reads.TintRegisters[Slot]);
 	}
@@ -1087,19 +1101,22 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 	}
 
 	// Alpha: the base texture's as the engine's shaders read it; a texture's red as before (on the second
-	// coordinates, the mask texture's channel); else a channel of a texture, or a constant, times its tint.
+	// coordinates, the mask texture's channel); else a channel of a texture, or a constant, times its tint. A read a
+	// live value moves is moved by its offset (a reveal).
 	if( Material.AlphaSource == SAS_Texture )
 	{
 		const FSimpleTextureRead& Alpha = Material.AlphaRead;
 		const INT AlphaUnit = SimpleSamplerUnit(PixelShader,Alpha.Texture);
 		const UBOOL bPlain = !Alpha.bOneMinus && Alpha.Offset == 0.0f && SimpleTintIsOne(Material.AlphaTint);
-		if( bPlain && Alpha.Texture == Base.Texture && Alpha.Channel == 3 && Alpha.TilingU == Base.TilingU && Alpha.TilingV == Base.TilingV && Alpha.CoordinateIndex == Base.CoordinateIndex )
+		const DWORD Shift = (Alpha.ShiftTint.Vector[0] != INDEX_NONE || Alpha.ShiftTint.Scalar[0] != INDEX_NONE || Alpha.Shift[0] != 0.0f || Alpha.Shift[1] != 0.0f
+			|| Alpha.ShiftTint.Constant[0] != 0.0f || Alpha.ShiftTint.Constant[1] != 0.0f) ? SF_AlphaShift : 0;
+		if( bPlain && !Shift && Alpha.Texture == Base.Texture && Alpha.Channel == 3 && Alpha.TilingU == Base.TilingU && Alpha.TilingV == Base.TilingV && Alpha.CoordinateIndex == Base.CoordinateIndex )
 		{
 		}
 		else if( Alpha.CoordinateIndex == 1 && bSecondUV && AlphaUnit >= 0 && Alpha.TilingU == 1.0f && Alpha.TilingV == 1.0f )
 		{
 			MaskUnit = AlphaUnit;
-			Features |= SF_AlphaFromMask | SF_AlphaSecondUV;
+			Features |= SF_AlphaFromMask | SF_AlphaSecondUV | Shift;
 			if( !bPlain || Alpha.Channel != 0 )
 			{
 				SimpleScalarSelect(Alpha,Reads.AlphaSelect,Reads.AlphaBias);
@@ -1109,7 +1126,7 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 		else if( bPlain && AlphaUnit >= 0 && Alpha.Channel == 0 && Alpha.TilingU == 1.0f && Alpha.TilingV == 1.0f && !(Features & (SF_SecondOnUV1 | SF_FactorOnUV1)) )
 		{
 			MaskUnit = AlphaUnit;
-			Features |= SF_AlphaFromMask;
+			Features |= SF_AlphaFromMask | Shift;
 		}
 		else if( AlphaUnit >= 0 )
 		{
@@ -1117,7 +1134,7 @@ static UBOOL ResolveSimpleReads(FOpenGLPixelShader* PixelShader,INT NumRegisters
 			SimpleScalarSelect(Alpha,Reads.AlphaSelect,Reads.AlphaBias);
 			Reads.AlphaTiling[0] = Alpha.TilingU;
 			Reads.AlphaTiling[1] = Alpha.TilingV;
-			Features |= SF_AlphaSelect;
+			Features |= SF_AlphaSelect | Shift;
 		}
 		else
 		{
@@ -1367,7 +1384,7 @@ void FSimpleGLDynamicRHI::ResolveSimpleBinding(FOpenGLSimpleBinding& Binding)
 	if( Material.BlendMode == BLEND_Opaque )
 	{
 		// (an opaque material's alpha is not seen)
-		Features &= ~(SF_AlphaFromMask | SF_AlphaSelect | SF_AlphaConstant | SF_AlphaSecondUV);
+		Features &= ~(SF_AlphaFromMask | SF_AlphaSelect | SF_AlphaConstant | SF_AlphaSecondUV | SF_AlphaShift);
 	}
 	if( Material.EmissiveSource == SES_Texture )
 	{
@@ -1611,6 +1628,15 @@ void FSimpleGLDynamicRHI::PrepareSimpleMaterial(FOpenGLSimpleProgram* Program,co
 			if( Program->SimpleAlphaSelect >= 0 )	{ GL.Uniform4fv(Program->SimpleAlphaSelect,1,Select); }
 			if( Program->SimpleAlphaBias >= 0 )		{ GL.Uniform1f(Program->SimpleAlphaBias,Reads.AlphaBias * AlphaTint[0]); }
 		}
+	}
+	if( Features & SF_AlphaShift )
+	{
+		// (the alpha read's offset: its constants and its live values' product, as the engine set them for this draw)
+		FLOAT Shift[4];
+		SimpleTintValue(Reads,STS_AlphaShift,PixelConstants,Shift);
+		Shift[0] += Material.AlphaRead.Shift[0];
+		Shift[1] += Material.AlphaRead.Shift[1];
+		SimpleUniform(Program->SimpleAlphaShift,Program->HeldAlphaShift,Shift,2,bNewBinding);
 	}
 	if( Features & (SF_Emissive | SF_EmissiveConstant) )
 	{

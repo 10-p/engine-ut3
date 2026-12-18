@@ -60,6 +60,9 @@ struct FSimpleTextureRead
 	FLOAT	TilingU, TilingV;
 	/** 1: the second set instead (the alpha's; the other reads take the first). */
 	BYTE	CoordinateIndex;
+	/** Added to the coordinates after the tiling: Shift plus ShiftTint's first two components (live values per draw); set only where a live value moves the read. */
+	FLOAT	Shift[2];
+	FSimpleTint ShiftTint;
 };
 
 /** Where a blend of two colours takes its factor from. */

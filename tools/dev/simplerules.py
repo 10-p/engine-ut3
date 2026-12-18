@@ -35,18 +35,39 @@ RGB, LUM, CH = 4, 5, 'RGBA?L'
 class Tex:
     """A texture as a term samples it: its slot (a parameter's name or the texture), the channel read (RGB = colour);
     value: the texture its means are taken of (FTexRead::Value), the instance's for a parameter it sets."""
-    def __init__(self, key, texture, channel=RGB, uv=None, value=None):
+    def __init__(self, key, texture, channel=RGB, uv=None, value=None, shift=None):
         self.key, self.texture, self.channel, self.uv = key, texture, channel, uv or (0, 1.0, 1.0, False)
         self.value = value or texture
         self.oneminus = False
         self.offset = 0.0   # added to the read (after one minus)
+        self.shift = shift or new_shift()   # the coordinates' offsets (FTexRead::Shift and the rest)
     def with_channel(self, c):
-        t = Tex(self.key, self.texture, c if self.channel == RGB else self.channel, self.uv, self.value); t.oneminus = self.oneminus; t.offset = self.offset; return t
+        t = Tex(self.key, self.texture, c if self.channel == RGB else self.channel, self.uv, self.value, self.shift); t.oneminus = self.oneminus; t.offset = self.offset; return t
+    def followed(self):
+        """ShiftFollowed: an offset the programs evaluate whole, constants and a product of live values."""
+        return bool(self.shift['live']) and not self.shift['partial']
     def __repr__(self):
         n = self.key[1].split('.')[-1]
+        sh = self.shift
+        moved = ''
+        if sh['mover']:
+            # (where a live value moves it: its offset, "+?" for a part the programs cannot evaluate)
+            moved = f"+({sh['const'][0]:g},{sh['const'][1]:g})"
+            if sh['live']:
+                moved += f"+({sh['scale'][0]:g},{sh['scale'][1]:g})" + ''.join(f"*uniform:{i}" + ('' if ch >= 4 else '.' + CH[ch]) for _, i, ch in sh['live'])
+            if sh['partial']: moved += '+?'
         return f"{'1-' if self.oneminus else ''}{n}{'' if self.channel == RGB else '.' + CH[self.channel]}" + \
                (f"{self.offset:+g}" if self.offset else '') + \
-               (f"x{self.uv[1]:g},{self.uv[2]:g}" if self.uv[1:3] != (1.0, 1.0) else '') + ('@1' if self.uv[0] else '') + ('~' if self.uv[3] else '')
+               (f"x{self.uv[1]:g},{self.uv[2]:g}" if self.uv[1:3] != (1.0, 1.0) else '') + ('@1' if self.uv[0] else '') + ('~' if self.uv[3] else '') + moved
+
+def new_shift():
+    """No offset: constants (u, v), the live product's constants and live values, partial, the first live value met,
+    animated (the time, a panner or a rotator in it)."""
+    return dict(const=[0.0, 0.0], scale=[0.0, 0.0], live=[], partial=False, mover=None, animated=False)
+
+def leading_mask(mask):
+    """LeadingMask: one channel, or the first channels in order."""
+    return len(mask) == 1 or mask in ('RG', 'RGB', 'RGBA')
 
 class Term:
     """What an input reduces to: tex x tint (constant x live uniforms) [x vertex colour] [x a mask's channel], a blend
@@ -404,14 +425,15 @@ class Material:
         key = ('param', name) if name and cls != 'TextureSample' else ('tex', tname)
         actual = self.world.texture_key(self.texture_values[name] if name in self.texture_values else tname)
         info = self.world.texture(actual) or self.world.texture(tname) or {}
-        uv = self.coordinates(p.get('Coordinates'), depth)
+        shift = new_shift()
+        uv = self.coordinates(p.get('Coordinates'), depth, shift)
         t = Term()
         if not texture and not name: t.unknown = True; t.const = [0.5] * 4; return t
         if info.get('cube') or cls == 'TextureSampleParameterCube':
-            t.cube = Tex(key, tname, RGB, uv, actual)
+            t.cube = Tex(key, tname, RGB, uv, actual, shift)
             t.cube.reflection = self.reads_reflection(p.get('Coordinates'))
             return t
-        t.tex = Tex(key, tname, RGB, uv, actual)
+        t.tex = Tex(key, tname, RGB, uv, actual, shift)
         if cls == 'DepthBiasBlend': t.depthfade = True
         # (a look-up by the view's direction, a rim or a side light by the view-space normal, follows the view)
         t.viewdep = self.reads_view(self.follow(p.get('Coordinates'))[0])
@@ -441,15 +463,19 @@ class Material:
         if cls == 'StaticSwitchParameter': return self.reads_view(self.follow(p.get('A') if self.switch_value(p) else p.get('B'))[0], depth + 1)
         return any(self.reads_view(v['Expression'], depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression'))
 
-    def coordinates(self, inp, depth):
-        """(texture coordinate index, U tiling, V tiling, moving) of a sample's coordinates."""
+    def coordinates(self, inp, depth, shift=None):
+        """(texture coordinate index, U tiling, V tiling, moving) of a sample's coordinates; the offsets of sums on the
+        way to them go into shift (AddShift)."""
         e, _ = self.follow(inp)
         tiling = [1.0, 1.0]; moving = False; index = 0
+        sh = shift if shift is not None else new_shift()
         for _ in range(16):
             if not e: break
             cls, p = self.expr(e)
             if cls == 'TextureCoordinate':
                 index = p.get('CoordinateIndex', 0); tiling[0] *= p.get('UTiling', 1.0); tiling[1] *= p.get('VTiling', 1.0)
+                # (an offset of a set the programs read as the first is not theirs to follow)
+                if index > 1 and (sh['const'] != [0.0, 0.0] or sh['live'] or sh['mover']): sh['partial'] = True
                 if index > 1: index, moving = 0, True   # (other sets are taken as the first, moving)
                 break
             if cls in ('Panner', 'Rotator'): moving = True; e, _ = self.follow(p.get('Coordinate')); continue
@@ -464,12 +490,79 @@ class Material:
                 # (a sum's side that reaches the texture's coordinates is the read's; the other is an offset)
                 a, _ = self.follow(p.get('A')); b, _ = self.follow(p.get('B'))
                 ra, rb = self.reaches_coordinate(a), self.reaches_coordinate(b)
-                if ra != rb: moving = True; e = a if ra else b; continue
-                if a and self.expr(a)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = a; continue
-                if b and self.expr(b)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; e = b; continue
-            moving = moving or cls not in ('TextureCoordinate',)
+                if ra != rb:
+                    self.add_shift(sh, p.get('B') if ra else p.get('A'), 1.0, tiling)
+                    moving = True; e = a if ra else b; continue
+                if a and self.expr(a)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; sh['partial'] = True; e = a; continue
+                if b and self.expr(b)[0] in ('TextureCoordinate', 'Panner', 'Rotator', 'Multiply'): moving = True; sh['partial'] = True; e = b; continue
+            # (coordinates the walk does not follow to a set: an offset met on the way is no longer the read's)
+            moving = moving or cls not in ('TextureCoordinate',); sh['partial'] = True
             break
         return (index, tiling[0], tiling[1], moving)
+
+    def add_shift(self, sh, inp, sign, tiling, depth=0):
+        """AddShift: a sum's side that reaches no coordinate set, added to the read's offset times the tiling outside the
+        sum (sign -1: a subtracted side): sums and differences of constants and of one product of live values."""
+        e, m = self.follow(inp)
+        if not e: return
+        if sh['mover'] is None: sh['mover'] = self.find_mover(e)
+        sh['animated'] = sh['animated'] or self.animates(e)
+        if depth > 8: sh['partial'] = True; return
+        cls, p = self.expr(e)
+        if not m and self.uniform(e) is None and cls in ('Add', 'Subtract'):
+            self.add_shift(sh, p.get('A'), sign, tiling, depth + 1)
+            self.add_shift(sh, p.get('B'), sign if cls == 'Add' else -sign, tiling, depth + 1)
+            return
+        if not self.shift_reducible(inp): sh['partial'] = True; return
+        # (the walk's own record of what it could not reduce is the material's, not the offset's)
+        saved = collections.Counter(self.unreduced)
+        t = self.reduce(inp, 'alpha')
+        self.unreduced = saved
+        if t is None or t.zero: return
+        if not t.flat or t.unknown or t.fresnel or t.viewdep or t.depthfade or t.timesdropped or t.dropped or t.mask is not None or t.cube is not None:
+            sh['partial'] = True; return
+        if not t.live:
+            sh['const'][0] += sign * t.const[0] * tiling[0]; sh['const'][1] += sign * t.const[1] * tiling[1]; return
+        if sh['live'] or len(t.live) > 2: sh['partial'] = True; return   # (two products of live values do not make one)
+        sh['live'] = list(t.live); sh['scale'] = [sign * t.const[0] * tiling[0], sign * t.const[1] * tiling[1]]
+
+    def animates(self, idx, depth=0):
+        """Animates: the time, a panner or a rotator in a subtree (a texture's read's coordinates included)."""
+        if not idx or idx <= 0 or depth > 24: return False
+        cls, p = self.expr(idx)
+        if cls in ('Time', 'Panner', 'Rotator'): return True
+        if cls == 'StaticSwitchParameter': return self.animates(self.follow(p.get('A') if self.switch_value(p) else p.get('B'))[0], depth + 1)
+        return any(self.animates(v['Expression'], depth + 1) for v in p.values() if isinstance(v, dict) and v.get('Expression'))
+
+    def find_mover(self, idx, depth=0):
+        """FindMover: the first live value in a subtree, a parameter or a mesh emitter's colour (the time is none)."""
+        if not idx or idx <= 0 or depth > 24: return None
+        cls, p = self.expr(idx)
+        if cls in SAMPLES: return None
+        if cls in ('ScalarParameter', 'VectorParameter', 'MeshEmitterVertexColor'): return idx
+        if cls == 'StaticSwitchParameter': return self.find_mover(self.follow(p.get('A') if self.switch_value(p) else p.get('B'))[0], depth + 1)
+        for v in p.values():
+            if isinstance(v, dict) and v.get('Expression'):
+                found = self.find_mover(v['Expression'], depth + 1)
+                if found: return found
+        return None
+
+    def shift_reducible(self, inp, depth=0):
+        """ShiftReducible: constants and live values (not the time), folded subtrees, products, static switches and masks of
+        one channel or of the first ones."""
+        e, m = self.follow(inp)
+        if not e or depth > 24: return not e
+        if m and not leading_mask(m): return False
+        if self.reads_time(e): return False
+        if self.uniform(e) is not None: return True
+        cls, p = self.expr(e)
+        if cls == 'Multiply': return self.shift_reducible(p.get('A'), depth + 1) and self.shift_reducible(p.get('B'), depth + 1)
+        if cls == 'StaticSwitchParameter': return self.shift_reducible(p.get('A') if self.switch_value(p) else p.get('B'), depth + 1)
+        if cls == 'ComponentMask': return leading_mask(''.join(c for c in 'RGBA' if p.get(c))) and self.shift_reducible(p.get('Input'), depth + 1)
+        if cls == 'StaticComponentMaskParameter':
+            name = p.get('ParameterName'); mk = self.masks.get(name) or tuple(p.get('Default' + c, False) for c in "RGBA")
+            return leading_mask(''.join(c for c, on in zip("RGBA", mk) if on)) and self.shift_reducible(p.get('Input'), depth + 1)
+        return False
 
     def reaches_coordinate(self, idx, depth=0):
         """Whether a subtree reads a set of texture coordinates (a coordinate expression, or a panner or rotator, which
@@ -1163,6 +1256,18 @@ def _(m, r, o): return True
 @rule('emissive', 'emissive-none')
 def _(m, r, o): return r['emissive'] is None or r['emissive'].zero
 
+def reveal_read(r):
+    """RevealRead: a mask a live value moves and nothing else does (a reveal), its read."""
+    a = r['opacity']
+    if r['blend'] == 'BLEND_Masked' and a is not None and a.tex is not None and a.tex.shift['mover'] and not a.tex.shift['animated']: return a.tex
+    return None
+
+@rule('emissive', 'emissive-edge')
+def _(m, r, o):
+    # (an emissive read moved by the live value that moves a reveal: its edge, left out as at rest)
+    t, a = r['emissive'], reveal_read(r)
+    return a is not None and t.tex is not None and t.tex.shift['mover'] == a.shift['mover']
+
 @rule('emissive', 'emissive-texture')
 def _(m, r, o): t = r['emissive']; return t.tex is not None and t.tex.channel == RGB
 
@@ -1180,6 +1285,12 @@ def _(m, r, o): t = r['colour']; return r['blend'] == 'BLEND_Translucent' and t 
 
 @rule('opacity', 'opaque')
 def _(m, r, o): return r['opacity'] is None and (not r['scene'] or r['blend'] != 'BLEND_Translucent')
+
+@rule('opacity', 'opacity-revealed')
+def _(m, r, o):
+    # (a reveal whose offset the programs cannot follow: the mesh whole, as the reveal leaves it)
+    a = reveal_read(r)
+    return a is not None and not a.followed()
 
 @rule('opacity', 'opacity-view-faded')
 def _(m, r, o): t = r['opacity']; return t is not None and (t.viewdep or t.fresnel) and t.blend is None and not t.scene
@@ -1338,18 +1449,20 @@ def program_features(m, r, o):
     source = 'one' if rule_o == 'opaque' else ('texture' if rule_o == 'opacity-channel' or (rule_o == 'opacity-view-faded' and op.tex is not None) else 'constant')
     if rule_o == 'opacity-water-sheet': op = None
     # (the vertex colour's alpha stays, a water sheet's half included)
-    if source != 'one' and r['opacity'] is not None and r['opacity'].vcol is not None: vcol = True
+    if source != 'one' and rule_o != 'opacity-revealed' and r['opacity'] is not None and r['opacity'].vcol is not None: vcol = True
     if vcol: f.add('VertexColor'); tags.add('vertex colour')
     if source == 'texture':
         a = op.tex; plain = not a.oneminus and not a.offset and tint_is_one(op) and rule_o != 'opacity-view-faded'
-        if plain and base is not None and a.key == base.key and a.channel == 3 and a.uv[1:3] == base.uv[1:3] and a.uv[0] == base.uv[0]: pass
+        # (a read a live value moves, the programs following its offset: moved by it)
+        shift = {'AlphaShift'} if a.followed() else set()
+        if plain and not shift and base is not None and a.key == base.key and a.channel == 3 and a.uv[1:3] == base.uv[1:3] and a.uv[0] == base.uv[0]: pass
         elif a.uv[0] == 1 and a.uv[1:3] == (1.0, 1.0):
             # (on the second coordinates: the mask texture's read, a stream every mesh program here is taken to have)
-            f |= {'AlphaFromMask', 'AlphaSecondUV'} | (set() if plain and a.channel == 0 else {'AlphaSelect'}); tags.add('alpha')
-        elif plain and a.channel == 0 and a.uv[1:3] == (1.0, 1.0) and not f & {'SecondOnUV1', 'FactorOnUV1'}: f.add('AlphaFromMask'); tags.add('alpha')
-        else: f.add('AlphaSelect'); tags.add('alpha')
+            f |= {'AlphaFromMask', 'AlphaSecondUV'} | shift | (set() if plain and a.channel == 0 else {'AlphaSelect'}); tags.add('alpha')
+        elif plain and a.channel == 0 and a.uv[1:3] == (1.0, 1.0) and not f & {'SecondOnUV1', 'FactorOnUV1'}: f |= {'AlphaFromMask'} | shift; tags.add('alpha')
+        else: f |= {'AlphaSelect'} | shift; tags.add('alpha')
     elif source == 'constant': f.add('AlphaConstant'); tags.add('alpha')
-    if blend == 'BLEND_Opaque': f -= {'AlphaFromMask', 'AlphaSelect', 'AlphaConstant', 'AlphaSecondUV'}; tags.discard('alpha')
+    if blend == 'BLEND_Opaque': f -= {'AlphaFromMask', 'AlphaSelect', 'AlphaConstant', 'AlphaSecondUV', 'AlphaShift'}; tags.discard('alpha')
     if blend == 'BLEND_Additive' and source != 'one': f.add('AlphaPremultiply')
     rule_e = o.rules.get('emissive')
     if rule_e == 'emissive-texture': f.add('Emissive'); tags.add('emissive')
