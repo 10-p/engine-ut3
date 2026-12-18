@@ -9186,10 +9186,20 @@ two pixels (DM-ShangriLa V2, DM-Sanctuary V3). The rest move between boots as th
 weapon's light environment, mips, Tokyo's moving lights. UT3GL (four maps, the same builds, booted twice before):
 every view differs between two boots of one build, by as much as between before and after.
 
-The sweep of bb0d2943 (the lists by shader) against f8a9cf39: every description made in both the same, the census
-lines the same but for effects drawn in one boot only; the views as with the list of keys (the same two views differ
-by 9 and 1 pixels). UT3GL with bb0d2943 on DM-Deck beside f8a9cf39: the same 5,599 known pairs and the same two pairs
+The sweep of bb0d2943 (the lists by shader) against f8a9cf39: every description made in both the same (918), the
+census lines the same but for effects drawn in one boot only; on the 13 maps booted twice, 35 of 74 views identical
+outside the HUD, and four differ only between before and after: CTF-Coret V1 (117 pixels at the minimap's lower edge),
+CTF-Coret V5 (499, a translucent sheet among the rain under the HUD's top band), DM-Sanctuary V3 (9 pixels of one
+column, by 1 to 4 levels) and DM-ShangriLa V2 (1). With the list of keys Coret's two were identical: not shown to be
+the boots' own. UT3GL with bb0d2943 on DM-Deck beside f8a9cf39: the same 5,599 known pairs and the same two pairs
 compiled at their first draw, by their hashes; 12 and 13 frames of 100 ms or more, load 13.6 and 15.1 s.
+
+With the outliers merged (main 984ce521, the terrain's directional light maps among them), the list was made again
+from the merged build's runs: 2,053 pairs, 53 new (25 of them the terrain's directional light maps). WAR-Torlan, its
+terrain in view, against the outliers' own build of main's code, side by side: every view identical outside the HUD
+(the WAR minimap masked), the 142 descriptions and the census lines the same; 278 programs asked for ahead, 98 of the
+99 the play finished among them (the one other a variant of the final copy, asked for at the first copy), a program's
+question and finishing 0.66 ms on average, 4.6 ms at most.
 
 Open: the numbers alone on the machine; DM-Deck without parallel compiling (there a program is finished at its first
 draw and none is asked for ahead, as before).
