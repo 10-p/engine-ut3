@@ -79,7 +79,45 @@ index fdafdeb..02e7129 100644
 +    MAIN_THREAD_EM_ASM({
          stringToUTF8(navigator.language, $0, $1);
      }, langBuffer, langBufferSize);
- 
+
+diff --git a/src/generic/filectrlg.cpp b/src/generic/filectrlg.cpp
+index d1e4950..1a02a93 100644
+--- a/src/generic/filectrlg.cpp
++++ b/src/generic/filectrlg.cpp
+@@ -1230,7 +1230,11 @@ void wxGenericFileCtrl::OnActivated( wxListEvent &event )
+
+ void wxGenericFileCtrl::OnTextEnter( wxCommandEvent &WXUNUSED( event ) )
+ {
++    // ut3 a folder typed in the name box and entered leaves the box (else OK would look for it inside itself)
++    const wxString dir = m_list->GetDir();
+     HandleAction( m_text->GetValue() );
++    if ( m_list->GetDir() != dir )
++        m_text->ChangeValue( wxEmptyString );
+ }
+
+ void wxGenericFileCtrl::OnTextChange( wxCommandEvent &WXUNUSED( event ) )
+diff --git a/src/generic/filedlgg.cpp b/src/generic/filedlgg.cpp
+index f70f5f7..7614410 100644
+--- a/src/generic/filedlgg.cpp
++++ b/src/generic/filedlgg.cpp
+@@ -327,6 +327,17 @@ void wxGenericFileDialog::OnOk( wxCommandEvent &WXUNUSED(event) )
+
+     const wxString& path = selectedFiles[0];
+
++    // ut3 OK on a folder enters it (".." its parent), as the native dialogs do, and empties the name box
++    if ( selectedFiles.Count() == 1 && wxDirExists(path) )
++    {
++        if ( path.AfterLast(wxFILE_SEP_PATH) == wxT("..") )
++            m_filectrl->GoToParentDir();
++        else
++            m_filectrl->SetDirectory(path);
++        m_filectrl->SetFilename(wxEmptyString);
++        return;
++    }
++
+     if (selectedFiles.Count() == 1)
+     {
+         SetPath(path);
 diff --git a/src/univ/dialog.cpp b/src/univ/dialog.cpp
 index da54b68..cdab464 100644
 --- a/src/univ/dialog.cpp
@@ -173,7 +211,22 @@ index 362086e..9f02ef6 100644
 +#endif
      return true;
  }
- 
+
+diff --git a/src/univ/textctrl.cpp b/src/univ/textctrl.cpp
+index 94f7319..c6c0e34 100644
+--- a/src/univ/textctrl.cpp
++++ b/src/univ/textctrl.cpp
+@@ -4786,7 +4786,9 @@ void wxTextCtrl::OnChar(wxKeyEvent& event)
+                 wxCommandEvent event(wxEVT_TEXT_ENTER, GetId());
+                 InitCommandEvent(event);
+                 event.SetString(GetValue());
+-                GetEventHandler()->ProcessEvent(event);
++                // ut3 Enter: one taken by its handler does not press the default button too (as wxMSW and wxGTK)
++                if ( GetEventHandler()->ProcessEvent(event) && HasFlag(wxTE_PROCESS_ENTER) )
++                    return;
+             }
+             else // interpret <Enter> normally: insert new line
+             {
 diff --git a/src/univ/winuniv.cpp b/src/univ/winuniv.cpp
 index ba1783e..4c5a650 100644
 --- a/src/univ/winuniv.cpp
@@ -883,6 +936,43 @@ index 31d2d97..0112029 100644
              return measureText(UTF8ToString($0), UTF8ToString($1));
          }, s, fontString);
      }
+diff --git a/src/wasm/mouse.cpp b/src/wasm/mouse.cpp
+index e3a2d1c..5130eba 100644
+--- a/src/wasm/mouse.cpp
++++ b/src/wasm/mouse.cpp
+@@ -57,6 +57,23 @@ wxEventType GetMouseUpEventType(int button)
+     }
+ }
+
++// ut3 double clicks: the browser's event has no click count here; a press is the second of a double click within
++// 500 ms and 4 pixels of the first, with the same button, as Windows counts them (and the engine's views)
++int GetPressCount(const EmscriptenMouseEvent &event)
++{
++    static double lastTime = 0;
++    static int lastButton = -1, lastX = 0, lastY = 0, lastCount = 0;
++    const int count = lastCount == 1 && event.button == lastButton &&
++                      event.timestamp - lastTime <= 500 &&
++                      abs(event.targetX - lastX) <= 4 && abs(event.targetY - lastY) <= 4 ? 2 : 1;
++    lastTime = event.timestamp;
++    lastButton = event.button;
++    lastX = event.targetX;
++    lastY = event.targetY;
++    lastCount = count;
++    return count;
++}
++
+ wxEventType GetMouseEventType(int emscriptenEventType,
+                               const EmscriptenMouseEvent &event)
+ {
+@@ -66,7 +83,7 @@ wxEventType GetMouseEventType(int emscriptenEventType,
+ #ifdef HAS_MOUSE_DETAIL
+     int clickCount = event.detail;
+ #else
+-    int clickCount = 1;
++    int clickCount = emscriptenEventType == EMSCRIPTEN_EVENT_MOUSEDOWN ? GetPressCount(event) : 1;
+ #endif
+
+     switch (emscriptenEventType)
 diff --git a/src/wasm/nonownedwnd.cpp b/src/wasm/nonownedwnd.cpp
 index b4bf41e..9cb3acd 100644
 --- a/src/wasm/nonownedwnd.cpp

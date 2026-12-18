@@ -146,6 +146,13 @@ set by the launcher in editor mode).
     queued calls inside one of them: a dialog opened from a click (the tool bar's Play, whose command runs inside
     the click) never had its input. The toolkit script makes each input callback hand its event to the
     application's pending events, which the main loop and a modal loop both run (a menu's command was already one).
+  - Double clicks: the port takes a press's click count from the browser's event, which Emscripten's mouse event
+    does not carry, so every press was a first one. A press within 500 ms and 4 pixels of the one before, with the
+    same button, is the second of a double click (Windows' rule, and the engine's views'), and the toolkit gets it as
+    Windows and GTK give it: down, up, double click, up. The views take theirs from SDL's events, as before.
+  - The file dialog (the toolkit's own): an Enter its name box takes does not press OK as well (wxUniversal's text
+    control passed every Enter on to the default button, as the native ports do only with one nobody took); OK on a
+    folder enters it, as the native dialogs do, and a folder entered from the name box leaves the box empty.
   - The page's launcher gives its URL first and the editor's switch after it (the target's `editor`
     engine options); the editor's page build puts "editor" first again, with the URL's map.
   - The views: a window's handle is the window itself in the port (it was NULL), so a view keeps its parent. The

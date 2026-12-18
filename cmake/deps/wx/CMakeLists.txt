@@ -11,7 +11,8 @@
 #
 # Both take Thirdparty/wxWidgets3/char16-text.patch (wxString takes and gives 16-bit text, the engine's TCHAR); the
 # web port also wasm-port.patch (what the port lacks for a program on a worker: modal loops, page element names,
-# input, menus, scrolling, 2.8's constructors), wasm-async-drawing.patch and wasm-title-bars.patch.
+# input and double clicks, menus, scrolling, the file dialog's Enter and OK on folders, 2.8's constructors),
+# wasm-async-drawing.patch and wasm-title-bars.patch.
 # WX_SOURCE_DIR names a source tree to copy instead of fetching one (for the web port: the fork with its bundled
 # libraries in src/png, src/zlib, src/expat, src/jpeg).
 cmake_minimum_required(VERSION 3.24)
