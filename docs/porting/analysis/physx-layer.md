@@ -126,6 +126,9 @@ px|ref|refn|pxn <script>` runs one side (`refn` and `pxn` start a tenth of a uni
 record moves for so small a change); the scripts are beside it and the header of `UT3PhysTest.cpp` lists every
 command and record line.
 
+`deathanim.txt` (`PHYSTEST_CLIENT=1`) is the one script with a check of its own: deaths that play an animation, and
+`held.py <record>` says how far the hips are from the animated bone (settled: 26 degrees at most on 2.7.3).
+
 Single calls are compared by `tools/dev/physcall`: one program built against the retail game's PhysX 2.7.3 DLLs
 (Windows, under wine: the reference), against the 2.7.3 SDK for Linux (run as it is and with gravity a
 hundred-thousandth off: what the library itself leaves undetermined), and over the layer, natively or built for

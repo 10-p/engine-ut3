@@ -1,0 +1,37 @@
+# Deaths that play an animation (PHYSTEST_CLIENT=1), on flat ground beside a vehicle factory: a head shot by the sniper
+# rifle, and a death by the Stinger that goes on hitting (its animation goes on half a second after the last hit). The
+# game draws whether a death plays its animation (UTPawn's PlayDying, one in two), so each kind dies twice. While the
+# animation plays, joint motors pull the bodies to the pose and a bone spring holds the hips to the animated bone: the
+# record has how far off they are (A), and every body of the ragdoll (R).
+1.0 player A
+2.0 console TELEPORT -7526 -5815 60 0
+3.5 hit A UTGame.UTDmgType_SniperHeadShot 110
+8.0 hold LeftMouseButton
+8.2 release LeftMouseButton
+9.5 console TELEPORT -7526 -5815 60 0
+11.0 hit A UTGame.UTDmgType_SniperHeadShot 110
+15.5 hold LeftMouseButton
+15.7 release LeftMouseButton
+17.0 console TELEPORT -7526 -5815 60 0
+18.5 hit A UTGame.UTDmgType_StingerBullet 110
+18.7 hit A UTGame.UTDmgType_StingerBullet 1
+18.9 hit A UTGame.UTDmgType_StingerBullet 1
+19.1 hit A UTGame.UTDmgType_StingerBullet 1
+19.3 hit A UTGame.UTDmgType_StingerBullet 1
+19.5 hit A UTGame.UTDmgType_StingerBullet 1
+19.7 hit A UTGame.UTDmgType_StingerBullet 1
+19.9 hit A UTGame.UTDmgType_StingerBullet 1
+20.1 hit A UTGame.UTDmgType_StingerBullet 1
+23.0 hold LeftMouseButton
+23.2 release LeftMouseButton
+24.5 console TELEPORT -7526 -5815 60 0
+26.0 hit A UTGame.UTDmgType_StingerBullet 110
+26.2 hit A UTGame.UTDmgType_StingerBullet 1
+26.4 hit A UTGame.UTDmgType_StingerBullet 1
+26.6 hit A UTGame.UTDmgType_StingerBullet 1
+26.8 hit A UTGame.UTDmgType_StingerBullet 1
+27.0 hit A UTGame.UTDmgType_StingerBullet 1
+27.2 hit A UTGame.UTDmgType_StingerBullet 1
+27.4 hit A UTGame.UTDmgType_StingerBullet 1
+27.6 hit A UTGame.UTDmgType_StingerBullet 1
+30.5 quit
