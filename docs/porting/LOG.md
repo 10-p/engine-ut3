@@ -9297,3 +9297,42 @@ folder, and its folders could only be reached with the parent button and typed n
   `editor-open-dclick` (Save As starts in `CustomMaps`; in File > Open `..` double-clicked goes up, the folder's
   name with Enter comes back with no error box, the map double-clicked opens), with `editor-button` and
   `editor-play`, twice over, 8 passed.
+
+## Death animations: a joint's drives solved with its other rows
+
+The owner's report: a character killed by a head shot, or mowed down by the Stinger, plays its death animation but
+turns in place about its middle.
+
+- What the script asks (`UTPawn.PlayDying`): for a damage type with a `DeathAnim` (the head shot and the Stinger, one
+  death in two, on the ground) the bodies move freely, joint motors (twist and swing drives, 50 and 1) pull them to the
+  animated pose, and a bone spring holds the hips to the animated bone: a D6 joint to the world with linear and slerp
+  drives (10,000 and 500), its world side moved every frame. All are let go when the animation ends.
+- The fault: a slerp drive's rows ran before the solver, from the inertia of the two bodies alone
+  (`NpD6Joint::StepSlerp`). The hips have a hundredth of the ragdoll's inertia, so what hung on them took the turn back
+  in the same step, while the linear drives, rows of the solver, held their place: the body turned about its hips. Twist,
+  swing and linear drives were rows of the solver, but PhysX 3.4's exact spring with the strength of the library's
+  passes, their last pass the layer's own. And drives switched off stayed on in PhysX's joint: the ragdoll kept its pose
+  after the animation.
+- The laws were read from the 2.7.3 SDK for Linux (physcall `driverow`: one step and one iteration fitted row by row,
+  to 1e-5): `analysis/physx-layer.md`, "Joint drives". The drives are soft rows of PhysX 3.4's solver now
+  (`PxD6JointDriveFlag::eNX27_SOFT`), with 2.7's errors, axes and arms.
+- Single calls (Linux 2.7.3, all cases before and after): no case that was equal differs; of the 36 `driverow` cases 33
+  differed before, one now. The game's ragdoll held as by a death animation (`ragdoll.held.*`), the hips off
+  where they are asked to be after 120 steps: pushed 79 degrees before, 9.3 now, 9.2 on 2.7.3; asked to topple 4.8, 3.0,
+  3.2 (at worst apart from 2.7.3 11.4 before, 0.24 now); asked to turn 56, 16.2, 16.8; let go (`held.release`) it falls and
+  comes apart from 2.7.3 on the ground, as the other ragdolls do. `driverow.motor.hinge` is left:
+  a hinge 40 degrees off its locked axes with one iteration, which parts without a drive too (its limit's row).
+- In the game (`phystest/deathanim.txt`, `held.py`), the hips once settled: before up to 150 degrees off in a head shot
+  and 175 under the Stinger, now 13 and 26, on 2.7.3 12 and 26; a head shot from the same start stays 0.03 units from
+  2.7.3 at the hips over 54 frames. The reference here is this program linked with the 2.7.3 SDK for Linux, single-
+  threaded, its locks left out. It prints the hoverboard's course 24.4 units from the layer before, as the Windows
+  reference had it; now 9.2 (the rider's joints are driven).
+- RuneStorm's skeleton, a third of the others' weight at the hips, wavers on 2.7.3 too: 49 and 58 degrees off, 44 and
+  58 now, 72 and 179 before.
+- In the page (the shipping build, the null renderer), whose player drew that skeleton: 44 and 58, as natively. The
+  page's single calls (`driverow`, `drive`, `ragdoll`, under node) are the native build's.
+- Unchanged to the last digit: a ragdoll of a feign death (232 frames) and of ordinary deaths (163 frames), the
+  Darkwalker, Paladin, Scavenger and Manta courses, `carbonfire`, `stranded` and `debris`. The hoverboard the Goliath tows
+  is 3.0 units from 2.7.3, 8.7 before.
+- Sixteen ragdolls falling: the joints' part of a step 0.3 ms before, 0.02 now, the solver's as before (0.6).
+- No package of the game (1,212 read) sets a velocity drive or a slerp drive on a joint: those laws are for mods.

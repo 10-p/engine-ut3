@@ -292,8 +292,6 @@ public:
 	virtual ~NpJoint() {}
 	/** before a step of the scene */
 	virtual void Step( NxReal Dt ) {}
-	/** after it */
-	virtual void PostStep( NxReal Dt ) {}
 };
 
 class NpD6Joint : public NpJoint
@@ -302,31 +300,13 @@ public:
 	NxD6JointDesc	Desc;
 	PxD6Joint*		D6;
 
-	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0), NumRows(0) { Scale[0] = Scale[1] = 1.0f; }
+	NpD6Joint( NpScene* InScene ) : NpJoint( InScene, NX_JOINT_D6 ), D6(0) { Scale[0] = Scale[1] = 1.0f; }
 	/** make the PhysX joint from Desc, or bring it up to Desc */
 	void Apply();
-	/** the drives and the bodies' shares for the step to come: both depend on the bodies as they are now */
+	/** the drives, as Desc has them now */
+	void SetDrives();
+	/** the bodies' shares for the step to come */
 	virtual void Step( NxReal Dt );
-	/** the drives' last pass over the velocities, after the positions have moved */
-	virtual void PostStep( NxReal Dt );
-
-	/** A soft drive's row for PostStep: its axis in the world, the share of the way to the target one pass takes, the target. */
-	struct FDriveRow
-	{
-		PxVec3	Axis;
-		PxReal	Relax;
-		PxReal	Target;
-		bool	bAngular;
-		/** a slerp drive's row keeps what it was made with for its last pass: its response, and what a unit impulse turns each body by */
-		bool	bKept;
-		PxReal	Response;
-		PxVec3	Turn[2];
-	};
-	FDriveRow	Rows[6];
-	PxU32		NumRows;
-
-	/** a slerp drive's rows before a step */
-	void StepSlerp( NxReal Dt );
 	/** a linear limit with a spring: PhysX's soft row (Px1DConstraintFlag::eRELAXED), of any size */
 	bool HasSoftLinearLimit() const;
 	/** each body's share in the joint: 0 for the body of the lower dominance group */

@@ -234,9 +234,11 @@ namespace Ext
 
 			// driven linear & angular
 
-			PX_FORCE_INLINE void linear(const PxVec3& axis, PxReal velTarget, PxReal error, const PxD6JointDrive& drive)
+			// engine-ut3: a drive turns each body about its own anchor, as PhysX 2.7's (errorVec: the first anchor against the second)
+			PX_FORCE_INLINE void linear(const PxVec3& axis, PxReal velTarget, PxReal error, const PxD6JointDrive& drive, const PxVec3& errorVec)
 			{
-				addDrive(linear(axis,error,PxConstraintSolveHint::eNONE),velTarget,drive);
+				Px1DConstraint* c = mCurrent++;
+				addDrive(linear(axis,error,PxConstraintSolveHint::eNONE,c,errorVec),velTarget,drive);
 			}
 
 			PX_FORCE_INLINE void angular(const PxVec3& axis, PxReal velTarget, PxReal error, const PxD6JointDrive& drive, PxConstraintSolveHint::Enum hint = PxConstraintSolveHint::eNONE)
@@ -405,14 +407,18 @@ namespace Ext
 				c->velocityTarget = velTarget;
 
 				PxU16 flags = PxU16(c->flags | Px1DConstraintFlag::eSPRING | Px1DConstraintFlag::eHAS_DRIVE_LIMIT);
+				// engine-ut3: a drive as PhysX 2.7's soft row
+				const bool soft = drive.flags & PxD6JointDriveFlag::eNX27_SOFT;
+				if(soft)
+					flags = PxU16(c->flags | Px1DConstraintFlag::eRELAXED | Px1DConstraintFlag::eHAS_DRIVE_LIMIT);
 				if(drive.flags & PxD6JointDriveFlag::eACCELERATION)
 					flags |= Px1DConstraintFlag::eACCELERATION_SPRING;
 				c->flags = flags;
 				c->mods.spring.stiffness = drive.stiffness;
 				c->mods.spring.damping = drive.damping;
 				
-				c->minImpulse = -drive.forceLimit;
-				c->maxImpulse = drive.forceLimit;
+				c->minImpulse = soft ? -PX_MAX_F32 : -drive.forceLimit;
+				c->maxImpulse = soft ? PX_MAX_F32 : drive.forceLimit;
 
 				PX_ASSERT(c->linear0.isFinite());
 				PX_ASSERT(c->angular0.isFinite());

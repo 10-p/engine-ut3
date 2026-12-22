@@ -52,7 +52,8 @@ by call, next section):
   the wheel's axis, its patch has its place from the wheel's first step on the ground, and its last pass comes
   after the positions move; the step after the ray last met something, the rows are made once more from that
   contact as it was.
-- Joints: drives, soft limits (angular and linear) and the slerp drive are rows as the library's; dominance acts
+- Joints: drives (linear, twist, swing and slerp) and soft limits (angular and linear) are rows as the library's,
+  solved in its passes with the step's other rows; dominance acts
   on joints too. A joint's rows are made and ordered as the library's and solved as they are (a locked point along
   its error, each body about its own anchor, the angular rows before the linear ones, none made independent of
   the others); the joints of an island are solved in the library's order.
@@ -126,6 +127,10 @@ px|ref|refn|pxn <script>` runs one side (`refn` and `pxn` start a tenth of a uni
 record moves for so small a change); the scripts are beside it and the header of `UT3PhysTest.cpp` lists every
 command and record line.
 
+`deathanim.txt` (`PHYSTEST_CLIENT=1`) is the one script with a check of its own: deaths that play an animation, and
+`held.py <record>` says how far the hips are from the animated bone (settled: 26 degrees at most on 2.7.3
+with the game's characters, 58 with RuneStorm's light skeleton).
+
 Single calls are compared by `tools/dev/physcall`: one program built against the retail game's PhysX 2.7.3 DLLs
 (Windows, under wine: the reference), against the 2.7.3 SDK for Linux (run as it is and with gravity a
 hundred-thousandth off: what the library itself leaves undetermined), and over the layer, natively or built for
@@ -154,24 +159,41 @@ The solver makes one pass per solver iteration of the body (the larger count of 
 integrates the positions, then makes one more pass without the error term. So a drive's strength grows with the
 iteration count (0.7 times a plain spring at one iteration, 2.8 at four, 5.5 at eight), it takes 70 % of the
 error per pass at most, its damper always acts, and it is stable at any stiffness. PhysX 3.4 solves a spring row
-once and exactly: the layer gives it the spring and damper that leave the same velocity as the N passes
-(`NpDrive`), and makes the pass after the integration itself (`PostStep`).
+once and exactly. The layer's PhysX 3.4 has the soft row itself (`Px1DConstraintFlag::eRELAXED`; a joint's drive asks
+for it with `PxD6JointDriveFlag::eNX27_SOFT`), solved in every pass beside the joints' hard rows and the contacts, its
+pass after the integration PhysX's velocity pass. That matters in a chain: a row run before the solver from one body's
+own inertia is undone by what hangs on the body (physcall `ragdoll.held.*` below).
 
-**Joint drives** (`NxD6Joint`):
-- position bit: the soft row; the drive velocity counts only if the velocity bit is set too (linear and slerp);
-- velocity bit alone: a rigid velocity motor, whatever spring and damper say;
-- twist and swing with the velocity bit: rigid motors, with or without the position bit;
-- the error of a twist is 2 sin(angle / 2), of a swing sin(angle): a swing drive is weakest near 180 degrees;
+**Joint drives** (`NxD6Joint`; physcall `driverow`: two bodies, or one and the world, moved off the anchor, turned and
+spinning, one and eight iterations, beside locks and limits):
+- position bit: the soft row, whatever the force limit; the drive velocity is its target only if the velocity bit is
+  set too (linear and slerp);
+- velocity bit alone: a rigid velocity motor, whatever spring and damper say, of at most the force limit (an impulse,
+  summed over the step's passes): none at a limit of 0;
+- twist and swing with both bits: two rows each, the soft one and then the motor's (twist, swing 1, swing 2);
+- the error of a twist is 2 sin(angle / 2), of a swing sin(angle), both of the second body's joint frame in the frame
+  the drive pulls to: a swing drive is weakest near 180 degrees;
+- a soft twist or swing turns about the second body's axes, a motor's swing about the first's;
+- a linear drive turns each body about its own anchor, not about the other's;
+- a joint's drives come before its locks and limits;
 - the joint's x axis is its axis (twist), y its normal (swing 1), z the third (swing 2); a drive angular velocity
   turns the second body the other way round than its sign says;
 - a slerp drive that pulls to a pose is three soft rows, one per axis e of the frame it pulls to. With (v, w) the
   quaternion of the second body's joint frame in that frame, a row's error is `2 v.e` and it turns about
   `w e + v x e`, the rate of that error: its reach shrinks with the cosine of half the angle about its own axis,
   which is what tells it from a swing drive at large angles (`probes/drive-slerp.cpp`; a third stronger at 30
-  degrees with a damper, 13 times at 150). The row keeps its axis and response for the pass after the
-  integration. The layer runs these rows itself (`NpD6Joint::StepSlerp`): the drives that pull ragdoll bones to
-  an animated pose (a pawn's hit reactions, the hover board's rider) are of this kind. With a target speed that
-  is not zero the slerp drive behaves otherwise (partly a rigid motor) and is still given as twist and swing.
+  degrees with a damper, 13 times at 150). The hover board's rider and a death animation's hips are held by such a
+  drive. With a target speed that is not zero the slerp drive behaves otherwise (partly a rigid motor) and is given as
+  twist and swing; with the velocity bit alone and a force limit it is one row on 2.7.3, about the third axis, three
+  on the layer.
+
+**A ragdoll held by a death animation** (physcall `ragdoll.held.*`; `UTPawn.PlayDying` for a damage type with a
+`DeathAnim`, one death in two: the sniper rifle's head shot, the Stinger). The hips are on a joint to the world whose
+linear and slerp drives (10,000 and 500) pull them to the animated bone, the other joints' twist and swing drives (50
+and 1) pull to the pose, all let go when the animation ends. With the slerp drive's rows run before the solver from the
+hips' own inertia, a hundredth of the ragdoll's, the hips stayed at their place and turned with whatever the body did:
+pushed, 79 degrees off after 120 steps where 2.7.3 is 9. In the solver they are where the library has them: 0.1 degrees
+apart over all of them.
 
 **Dominance groups** act on joints as on contacts: of two jointed bodies, the one in the lower group is not moved
 through the joint. PhysX 3.4's groups are for contacts only; the layer sets the joint's mass scales.
@@ -398,7 +420,7 @@ in two axes: a third of the error taken back in the step, the anchors still clos
   alone (`probes/lock-fixed.cpp`; physcall `lock.fixed.mixed.pair`). The layer builds the joint's frames so.
 
 Measured, not followed: 2.7.3 makes the rows' pass after the step with the bodies' arms and turning as they were
-before the bodies moved (`upright.wide.inertia` equal with it); made so for the layer's own rows (drives, soft limits)
+before the bodies moved (`upright.wide.inertia` equal with it); made so for rows of the layer's own (then drives and soft limits)
 it moved `tow.wall.inside` and the Manta's course away.
 
 **The order of the joints** (`probes/joint-order.cpp`, physcall `jointorder`: a chain of four bodies on three point
@@ -857,6 +879,7 @@ Thirdparty/PhysX34/Source`); the solver's are told with the items they close in 
 | A D6 joint's hard angular limits as 2.7's: measured in the tangent of a quarter of the angle from 0.025 before the limit; both swings a cone of `1 / (cos^2 / first + sin^2 / second)`; one swing alone the angle about its axis | `ExtD6JointSolverPrep` |
 | A locked point's rows along its error and its plane space, each body turned about its own anchor (a hard linear limit's row too), a joint's linear rows after its limits | `ExtConstraintHelper`, `ExtD6JointSolverPrep` |
 | A soft limit as 2.7's soft row: each pass takes a share of the way to its target, whatever it applied before; its velocity pass is 2.7's pass after the positions move, without the part that pushes back inside (`Px1DConstraintFlag::eRELAXED`); a soft linear limit acts from 0.01 short | `PxConstraintDesc`, `DySolverConstraint1D`, `ExtConstraintHelper` |
+| A joint's drives as 2.7's: soft rows (`PxD6JointDriveFlag::eNX27_SOFT`), a velocity motor's rows beside them (`eNX27_MOTOR`), 2.7's errors and axes, each body turned about its own anchor | `PxD6Joint`, `ExtConstraintHelper`, `ExtD6JointSolverPrep`, `DySolverConstraint1D` |
 | An island's joints in 2.7's order (its bodies in the order made, each body's joints the newest first), kept by the partitions | `DyDynamics`, `DyConstraintPartition` |
 | Joints counted as made too (`creationSerial`), their order by it | `DyConstraint`, `ScConstraintSim`, `DyDynamics` |
 | A wheel's rows as rows of the solver (`PxConstraintFlag::eROW_FORCES`): PhysX 2.7's soft row and tire row with give (`Px1DConstraintFlag::eNX27_SOFT`, `eNX27_GIVE`), up to 64 rows solved in the order given and never batched, each row's impulse written back; such a constraint is no joint where interactions are counted | `PxConstraint`, `PxConstraintDesc`, `DyConstraintPrep`, `DyConstraintSetup`, `DyConstraintSetupBlock`, `DyConstraintWriteBack`, `DySolverConstraint1D`, `DySolverConstraints`, `ScConstraintInteraction`, `ScShapeInteraction` |

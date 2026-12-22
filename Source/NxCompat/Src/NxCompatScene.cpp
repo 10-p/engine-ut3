@@ -1536,12 +1536,7 @@ void NpScene::StepOnce( NxReal Dt, NxReal FrameFraction )
 	ClothsAfterStep();
 	SleepDamp(Dt);
 	CheckFinite( "after the solver" );
-	for( size_t i=0; i<Joints.size(); i++ )
-	{
-		Joints[i]->PostStep(Dt);
-	}
-	CheckFinite( "after the joints' own rows" );
-	if( GNpTimingOn ) { const double Now = NpNow(); GNpTiming.Joints += Now - Mark; Mark = Now; }
+	Mark = NpNow();
 	WheelsAfterStep( Dt );
 	CheckFinite( "after the wheels' last part" );
 	if( GNpTimingOn )

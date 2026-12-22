@@ -178,7 +178,21 @@ PX_FORCE_INLINE void setSolverConstants(PxReal& constant,
 		return;
 	}
 
-	if(c.flags & Px1DConstraintFlag::eRELAXED)
+	if((c.flags & Px1DConstraintFlag::eRELAXED) && (c.flags & Px1DConstraintFlag::eHAS_DRIVE_LIMIT))
+	{
+		// engine-ut3: a joint's drive as PhysX 2.7's soft row: the same share a pass of the way to its target, to either
+		// side, its mass made as a wheel's soft row's (above); its pass after the positions move aims at the drive's
+		// speed alone
+		const double s = double(dt) * double(c.mods.spring.stiffness) + double(c.mods.spring.damping);
+		const double m0 = unitResponse <= minRowResponse ? 0.0 : 1.0 / double(unitResponse);
+		const PxReal m = s > 0.0 ? PxReal(m0 / (1.0 + m0 / (double(dt) * s))) : 0.0f;
+		const PxReal target = s > 0.0 ? PxReal(-0.7 * double(c.geometricError) * double(c.mods.spring.stiffness) / s) : 0.0f;
+		velMultiplier = -m;
+		impulseMultiplier = 1.0f;
+		constant = m * (c.velocityTarget + target);
+		unbiasedConstant = m * c.velocityTarget;
+	}
+	else if(c.flags & Px1DConstraintFlag::eRELAXED)
 	{
 		// engine-ut3: PhysX 2.7's soft row: with s = h*spring + damping, each pass takes the share 1 - 1/(1 + h*K*s) of
 		// the way to the target speed, 0.7 of the error a step weighted h*spring/s, whatever the row applied before

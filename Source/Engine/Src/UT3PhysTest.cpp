@@ -39,6 +39,7 @@
 	  release <key>                                lets it go: through the player's input, as a keyboard's keys go
 	  kill <name>                                  every pawn whose class name contains <name>, but the local player's,
 	                                               killed (damage enough to die of, of the plain damage type)
+	  hit <tag> <damage class> <damage>            that damage of that type (package.class) to a recorded actor, dead or alive
 	  rand                                         one number of the engine's random stream (appRand), as a record
 	                                               line X <frame> rand <n>: whether two builds draw the same numbers
 	  census                                       what the scene holds, two record lines:
@@ -70,6 +71,10 @@
 	An impulse the engine gives a recorded actor's body, as it is given:
 	  I <frame> <tag> impulse|velchange <x> <y> <z> at <x> <y> <z> then <vx> <vy> <vz> <wx> <wy> <wz>
 	  I <frame> <tag> radial|radialvel <radius> <strength> <falloff> at <origin x> <y> <z> then ...
+	A pawn that is a ragdoll, every body each frame, and with a body a bone spring pulls to its animated bone (a
+	death animation's hips) how far off the body is and where the bone is:
+	  R <frame> <time> <tag> <bone> <x> <y> <z> <vx> <vy> <vz>
+	  A <frame> <time> <tag> <bone> <units off> <degrees off> <x> <y> <z>
 	The record, one line per frame and recorded actor, in Unreal units:
 	  B <frame> <time> <tag> <x> <y> <z> <pitch> <yaw> <roll> <vx> <vy> <vz> <wx> <wy> <wz> <awake>
 	and per wheel of a vehicle:
@@ -129,6 +134,20 @@ static void PhysTestWrite( const FString& Line )
 		GPhysTestLog->Serialize( (void*)(const ANSICHAR*)Utf8, strlen( (const ANSICHAR*)Utf8 ) );
 		GPhysTestLog->Serialize( (void*)"\n", 1 );
 	}
+}
+
+/** Whether a bone spring pulls a body of the pawn to its animated bone. */
+static UBOOL PhysTestIsHeld( APawn* Pawn )
+{
+	UPhysicsAssetInstance* Instance = Pawn->Mesh ? Pawn->Mesh->PhysicsAssetInstance : NULL;
+	for( INT b=0; Instance && b<Instance->Bodies.Num(); b++ )
+	{
+		if( Instance->Bodies(b) && Instance->Bodies(b)->BoneSpring )
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
 }
 
 #if WITH_NOVODEX
@@ -548,6 +567,15 @@ static void PhysTestRun( FPhysTestCommand& Command )
 		}
 		debugf( TEXT("PhysTest: kill %s: %i"), *T(1), Victims.Num() );
 	}
+	else if( T(0) == TEXT("hit") && T.Num() >= 4 )
+	{
+		FPhysTestActor* Entry = PhysTestFind( T(1) );
+		UClass* DamageClass = LoadObject<UClass>( NULL, *T(2), NULL, LOAD_None, NULL );
+		if( Entry && Entry->Actor && !Entry->Actor->bDeleteMe && DamageClass )
+		{
+			Entry->Actor->eventTakeDamage( appAtoi( *T(3) ), NULL, Entry->Actor->Location, FVector( 0.f, 0.f, 0.f ), DamageClass );
+		}
+	}
 	else if( T(0) == TEXT("rand") )
 	{
 		// one number of the engine's random stream, so that two builds can be seen to draw the same ones
@@ -834,9 +862,9 @@ void UT3PhysTestTick()
 		PhysTestWrite( FString::Printf( TEXT("B %i %.4f %s %.3f %.3f %.3f %i %i %i %.3f %.3f %.3f %.4f %.4f %.4f %i"), GPhysTestFrame, Time, *Entry.Tag,
 			Actor->Location.X, Actor->Location.Y, Actor->Location.Z, Actor->Rotation.Pitch, Actor->Rotation.Yaw, Actor->Rotation.Roll,
 			Actor->Velocity.X, Actor->Velocity.Y, Actor->Velocity.Z, AngVel.X, AngVel.Y, AngVel.Z, bAwake ? 1 : 0 ) );
-		// A pawn that is a ragdoll: every body of it, by its bone's name.
+		// A pawn that is a ragdoll, or dead and held by a death animation: every body of it, by its bone's name.
 		APawn* Pawn = Cast<APawn>( Actor );
-		if( Pawn && Pawn->Physics == PHYS_RigidBody && Pawn->Mesh && Pawn->Mesh->PhysicsAsset && Pawn->Mesh->PhysicsAssetInstance )
+		if( Pawn && (Pawn->Physics == PHYS_RigidBody || (Pawn->bPlayedDeath && PhysTestIsHeld( Pawn ))) && Pawn->Mesh && Pawn->Mesh->PhysicsAsset && Pawn->Mesh->PhysicsAssetInstance )
 		{
 			UPhysicsAsset* Asset = Pawn->Mesh->PhysicsAsset;
 			UPhysicsAssetInstance* Instance = Pawn->Mesh->PhysicsAssetInstance;
@@ -893,6 +921,20 @@ void UT3PhysTestTick()
 					const FVector At = Body->GetUnrealWorldTM().GetOrigin(), Speed = Body->GetUnrealWorldVelocity();
 					PhysTestWrite( FString::Printf( TEXT("R %i %.4f %s %s %.3f %.3f %.3f %.3f %.3f %.3f"), GPhysTestFrame, Time, *Entry.Tag,
 						*Asset->BodySetup(b)->BoneName.ToString(), At.X, At.Y, At.Z, Speed.X, Speed.Y, Speed.Z ) );
+#if WITH_NOVODEX
+					// (one a bone spring pulls to its animated bone: where that is, and how far off the body is)
+					if( Body->BoneSpring && !Body->BoneSpringKinActor )
+					{
+						NxD6JointDesc Desc;
+						((NxJoint*)Body->BoneSpring)->isD6Joint()->saveToDesc( Desc );
+						const FVector Wanted = N2UPosition( Desc.localAnchor[1] );
+						const FMatrix TM = Body->GetUnrealWorldTM();
+						const FVector X = N2UVectorCopy( Desc.localAxis[1] ), Y = N2UVectorCopy( Desc.localNormal[1] ), Z = X ^ Y;
+						const FLOAT Cosine = 0.5f * ((X | TM.GetAxis(0)) + (Y | TM.GetAxis(1)) + (Z | (TM.GetAxis(0) ^ TM.GetAxis(1))) - 1.f);
+						PhysTestWrite( FString::Printf( TEXT("A %i %.4f %s %s %.3f %.2f %.3f %.3f %.3f"), GPhysTestFrame, Time, *Entry.Tag, *Asset->BodySetup(b)->BoneName.ToString(),
+							(At - Wanted).Size(), appAcos( Clamp<FLOAT>( Cosine, -1.f, 1.f ) ) * 180.f / PI, Wanted.X, Wanted.Y, Wanted.Z ) );
+					}
+#endif
 				}
 			}
 		}

@@ -4688,7 +4688,47 @@ static void RagLimit( NxJointLimitSoftDesc& Out, const NxReal* L )
 	Out.damping = L[3];
 }
 
-static void RunRagdoll( const char* Name, const NxVec3& Push, int Ground = 0, bool bHipsOnly = false )
+/**
+ * How a death animation holds the ragdoll (UTPawn's PlayDying): the hips on a joint to the world whose linear and slerp
+ * drives pull them to the animated bone (URB_BodyInstance::EnableBoneSpring: spring 10,000, damper 500, the world's side
+ * of the joint moved every frame), the other joints' twist and swing drives pulling to the pose (50 and 1).
+ */
+enum ERagHold { RH_None, RH_Still, RH_Topple, RH_Turn, RH_Release };
+
+/** Where the held hips are asked to be at a step: as they are (pushed there, or let go after 40 steps), toppled over the feet, or turned on the spot. */
+static void RagHoldTarget( ERagHold Hold, int StepNumber, const NxMat34& Start, NxMat34& Out )
+{
+	const NxReal Share = NxMath::min( 1.0f, StepNumber / 60.0f );
+	const NxReal Angle = Hold == RH_Topple ? 1.5f * Share * Share : Hold == RH_Turn ? 1.5f * Share : 0.0f;
+	NxQuat Turn;
+	Turn.fromAngleAxisFast( Angle, Hold == RH_Turn ? NxVec3( 0.0f, 0.0f, 1.0f ) : NxVec3( 1.0f, 0.0f, 0.0f ) );
+	const NxMat33 R( Turn );
+	Out.M.multiply( R, Start.M );
+	Out.t = Hold == RH_Topple ? R * Start.t : Start.t;
+	Out.t.z = NxMath::max( Out.t.z, 0.2f );
+}
+
+/** One rotation in the frame of another. */
+static NxMat33 RagBetween( const NxMat33& From, const NxMat33& To )
+{
+	NxMat33 Rel;
+	for( int c=0; c<3; c++ )
+	{
+		const NxVec3 V = To.getColumn( c );
+		Rel.setColumn( c, NxVec3( From.getColumn( 0 ).dot( V ), From.getColumn( 1 ).dot( V ), From.getColumn( 2 ).dot( V ) ) );
+	}
+	return Rel;
+}
+
+/** The turn, in degrees, from one rotation to another. */
+static NxReal RagTurn( const NxMat33& From, const NxMat33& To )
+{
+	const NxMat33 Rel = RagBetween( From, To );
+	const NxReal Cos = 0.5f * ( Rel(0,0) + Rel(1,1) + Rel(2,2) - 1.0f );
+	return NxMath::radToDeg( NxMath::acos( NxMath::max( -1.0f, NxMath::min( 1.0f, Cos ) ) ) );
+}
+
+static void RunRagdoll( const char* Name, const NxVec3& Push, int Ground = 0, bool bHipsOnly = false, ERagHold Hold = RH_None )
 {
 	const NxReal StepLength = 0.01833333f;
 	NxScene* Scene = MakeScene( Ground == 3 ? NxVec3( 0.0f, 0.0f, 0.0f ) : NxVec3( 0.0f, 0.0f, -20.8f ), StepLength, 2 );
@@ -4844,6 +4884,7 @@ static void RunRagdoll( const char* Name, const NxVec3& Push, int Ground = 0, bo
 	{
 		Scene->setActorPairFlags( *Bodies[GRagApart[p][0]], *Bodies[GRagApart[p][1]], NX_IGNORE_PAIR );
 	}
+	NxJoint* Joints[sizeof(GRagJoints)/sizeof(GRagJoints[0])];
 	for( unsigned j=0; j<sizeof(GRagJoints)/sizeof(GRagJoints[0]); j++ )
 	{
 		const FRagJoint& R = GRagJoints[j];
@@ -4870,16 +4911,78 @@ static void RunRagdoll( const char* Name, const NxVec3& Push, int Ground = 0, bo
 		D.jointFlags = NX_JF_COLLISION_ENABLED | NX_JF_VISUALIZATION;
 		D.projectionDistance = 0.1f;
 		D.projectionAngle = 0.0872f;
-		if( !Scene->createJoint( D ) )
+		if( Hold != RH_None )
+		{
+			D.swingDrive.driveType = D.twistDrive.driveType = D.slerpDrive.driveType = NX_D6JOINT_DRIVE_POSITION;
+			D.swingDrive.spring = D.twistDrive.spring = D.slerpDrive.spring = 50.0f;
+			D.swingDrive.damping = D.twistDrive.damping = D.slerpDrive.damping = 1.0f;
+			D.swingDrive.forceLimit = D.twistDrive.forceLimit = D.slerpDrive.forceLimit = 0.0f;
+			// (the pose the bodies are made in)
+			NxMat33 Frame[2], World[2];
+			for( int a=0; a<2; a++ )
+			{
+				Frame[a].setColumn( 0, D.localAxis[a] );
+				Frame[a].setColumn( 1, D.localNormal[a] );
+				Frame[a].setColumn( 2, D.localAxis[a].cross( D.localNormal[a] ) );
+				World[a].multiply( D.actor[a]->getGlobalOrientation(), Frame[a] );
+			}
+			RagBetween( World[0], World[1] ).toQuat( D.driveOrientation );
+		}
+		Joints[j] = Scene->createJoint( D );
+		if( !Joints[j] )
 		{
 			fprintf( stderr, "ragdoll: no joint %u\n", j );
 			exit( 2 );
 		}
 	}
-	static const char* Followed[] = { "b_Head", "b_Spine2", "b_LeftForeArm", "b_LeftHand", "b_RightForeArm", "b_RightHand", "b_LeftLeg", "b_LeftAnkle", "b_RightLeg", "b_RightAnkle" };
-	for( int s=1; s<=330; s++ )
+	NxD6Joint* HipSpring = NULL;
+	const NxMat34 HipStart = Bodies[0]->getGlobalPose();
+	if( Hold != RH_None )
 	{
+		NxD6JointDesc D;
+		D.actor[0] = Bodies[0];
+		D.flags = NX_D6JOINT_SLERP_DRIVE;
+		D.localAxis[0].set( 1.0f, 0.0f, 0.0f );
+		D.localNormal[0].set( 0.0f, 1.0f, 0.0f );
+		D.xDrive.driveType = D.yDrive.driveType = D.zDrive.driveType = D.slerpDrive.driveType = NX_D6JOINT_DRIVE_POSITION;
+		D.xDrive.spring = D.yDrive.spring = D.zDrive.spring = D.slerpDrive.spring = 10000.0f;
+		D.xDrive.damping = D.yDrive.damping = D.zDrive.damping = D.slerpDrive.damping = 500.0f;
+		HipSpring = Scene->createJoint( D )->isD6Joint();
+	}
+	static const char* Followed[] = { "b_Head", "b_Spine2", "b_LeftForeArm", "b_LeftHand", "b_RightForeArm", "b_RightHand", "b_LeftLeg", "b_LeftAnkle", "b_RightLeg", "b_RightAnkle" };
+	for( int s=1; s<=(Hold == RH_None ? 330 : 120); s++ )
+	{
+		NxMat34 Target;
+		if( Hold == RH_Release && s == 41 )
+		{
+			// (the animation is over: UTPawn's DoingDeathAnim)
+			for( unsigned j=0; j<sizeof(Joints)/sizeof(Joints[0]); j++ )
+			{
+				NxD6JointDesc D;
+				Joints[j]->isD6Joint()->saveToDesc( D );
+				D.swingDrive.driveType = D.twistDrive.driveType = D.slerpDrive.driveType = 0;
+				Joints[j]->isD6Joint()->loadFromDesc( D );
+			}
+			Scene->releaseJoint( *HipSpring );
+			HipSpring = NULL;
+		}
+		if( HipSpring )
+		{
+			RagHoldTarget( Hold, s, HipStart, Target );
+			NxD6JointDesc D;
+			HipSpring->saveToDesc( D );
+			D.localAnchor[1] = Target.t;
+			D.localAxis[1] = Target.M.getColumn( 0 );
+			D.localNormal[1] = Target.M.getColumn( 1 );
+			HipSpring->loadFromDesc( D );
+		}
 		Step( Scene, StepLength );
+		if( HipSpring && ( s <= 5 || s % 5 == 0 ) )
+		{
+			// how far the hips are from where they are asked to be, in length and in degrees
+			const NxMat34 Pose = Bodies[0]->getGlobalPose();
+			printf( "ragdoll.%s.hips %d %.4f %.3f\n", Name, s, ( Pose.t - Target.t ).magnitude(), RagTurn( Target.M, Pose.M ) );
+		}
 		if( s % 5 == 0 )
 		{
 			const NxVec3 Hips = Bodies[0]->getGlobalPosition();
@@ -5106,6 +5209,137 @@ static void CaseJointRow()
 }
 
 /*-----------------------------------------------------------------------------
+	The rows of a joint's drives beside its locks and limits: two bodies on one joint, moved off its anchor, turned
+	and spinning, few solver iterations, so that each row's direction, arms and place in the order shows. Kind: 1
+	linear drives, 2 swing, 4 twist, 8 slerp. Held to the world the first body alone is on the joint, as the engine's
+	bone spring has it (URB_BodyInstance::EnableBoneSpring).
+-----------------------------------------------------------------------------*/
+
+struct FDriveRowCase { const char* Name; int Kind; bool bWorld; NxU32 Iterations; NxReal Spring, Damping, Limit; int LinLock, AngLock, AngLimit; NxReal Move, Deg, Spin; NxU32 DriveType; };
+
+static void RunDriveRow( const FDriveRowCase& C )
+{
+	NxScene* Scene = MakeScene( NxVec3( 0.0f, 0.0f, 0.0f ), 0.018333f, 2 );
+	NxBodyDesc Body;
+	Body.linearDamping = 0.0f;
+	Body.angularDamping = 0.0f;
+	Body.maxAngularVelocity = 100.0f;
+	Body.solverIterationCount = C.Iterations;
+	NxActor* First = MakeBody( Scene, NxVec3( 0.0f, 0.0f, 0.0f ), 0.5f, NxVec3( 0.02f, 0.015f, 0.01f ), &Body, NxVec3( 0.2f, 0.2f, 0.2f ) );
+	NxActor* Second = C.bWorld ? NULL : MakeBody( Scene, NxVec3( 0.0f, 0.6f, 0.0f ), 0.3f, NxVec3( 0.006f, 0.008f, 0.01f ), &Body, NxVec3( 0.1f, 0.2f, 0.1f ) );
+	if( Second )
+	{
+		Scene->setActorPairFlags( *First, *Second, NX_IGNORE_PAIR );
+	}
+	NxD6JointDesc D;
+	D.actor[0] = First;
+	D.actor[1] = Second;
+	D.localAnchor[0].set( 0.05f, 0.3f, 0.0f );
+	D.localAnchor[1] = Second ? NxVec3( 0.05f, -0.3f, 0.0f ) : NxVec3( 0.05f, 0.3f, 0.0f );
+	D.localAxis[0] = D.localAxis[1] = NxVec3( 0.0f, 1.0f, 0.0f );
+	D.localNormal[0] = D.localNormal[1] = NxVec3( 1.0f, 0.0f, 0.0f );
+	const NxD6JointMotion Free = NX_D6JOINT_MOTION_FREE, Locked = NX_D6JOINT_MOTION_LOCKED, Limited = NX_D6JOINT_MOTION_LIMITED;
+	D.xMotion = (C.LinLock & 1) ? Locked : Free;
+	D.yMotion = (C.LinLock & 2) ? Locked : Free;
+	D.zMotion = (C.LinLock & 4) ? Locked : Free;
+	D.twistMotion = (C.AngLock & 1) ? Locked : (C.AngLimit & 1) ? Limited : Free;
+	D.swing1Motion = (C.AngLock & 2) ? Locked : (C.AngLimit & 2) ? Limited : Free;
+	D.swing2Motion = (C.AngLock & 4) ? Locked : (C.AngLimit & 4) ? Limited : Free;
+	D.twistLimit.low.value = -0.2f;
+	D.twistLimit.high.value = 0.2f;
+	D.swing1Limit.value = 0.2f;
+	D.swing2Limit.value = 0.25f;
+	NxJointDriveDesc Drive;
+	Drive.driveType = C.DriveType;
+	Drive.spring = C.Spring;
+	Drive.damping = C.Damping;
+	Drive.forceLimit = C.Limit;
+	if( C.Kind & 1 ) { D.xDrive = D.yDrive = D.zDrive = Drive; }
+	if( C.Kind & 2 ) { D.swingDrive = Drive; }
+	if( C.Kind & 4 ) { D.twistDrive = Drive; }
+	if( C.Kind & 8 ) { D.slerpDrive = Drive; D.flags |= NX_D6JOINT_SLERP_DRIVE; }
+	D.driveOrientation.fromAngleAxis( 10.0f, NxVec3( 0.0f, 0.6f, 0.8f ) );
+	D.drivePosition.set( 0.01f, 0.02f, -0.01f );
+	D.driveLinearVelocity.set( 0.1f, 0.2f, 0.3f );
+	Scene->createJoint( D );
+	NxQuat Q;
+	NxMat34 Pose = First->getGlobalPose();
+	Q.fromAngleAxis( C.Deg, NxVec3( 0.2672612f, 0.5345225f, 0.8017837f ) );
+	Pose.M.fromQuat( Q );
+	Pose.t += NxVec3( 0.5f, -0.3f, 0.2f ) * C.Move;
+	First->setGlobalPose( Pose );
+	First->setAngularVelocity( NxVec3( 4.0f, 3.0f, 2.0f ) * C.Spin );
+	First->setLinearVelocity( NxVec3( -1.0f, 2.0f, 0.5f ) * C.Spin );
+	for( int s=1; s<=6; s++ )
+	{
+		Step( Scene, 0.018333f );
+		printf( "driverow.%s %d", C.Name, s );
+		PrintVec( First->getGlobalPosition() );
+		PrintVec( First->getLinearVelocity() );
+		PrintVec( First->getAngularVelocity() );
+		if( Second )
+		{
+			PrintVec( Second->getGlobalPosition() );
+			PrintVec( Second->getLinearVelocity() );
+			PrintVec( Second->getAngularVelocity() );
+		}
+		printf( "\n" );
+	}
+	GSdk->releaseScene( *Scene );
+}
+
+static void CaseDriveRow()
+{
+	const NxU32 Pos = NX_D6JOINT_DRIVE_POSITION, Vel = NX_D6JOINT_DRIVE_VELOCITY, Both = NX_D6JOINT_DRIVE_POSITION | NX_D6JOINT_DRIVE_VELOCITY;
+	static const FDriveRowCase Cases[] =
+	{
+		//	name					kind	world	iter	spring		damping	limit	lock: lin, ang	limit	move	deg		spin	bits
+		{ "world.linear",			1,		true,	1,		40.0f,		2.0f,	0.0f,	0,	0,		0,		0.2f,	0.0f,	0.0f,	Pos },
+		{ "world.linear.turned",	1,		true,	1,		40.0f,		2.0f,	0.0f,	0,	0,		0,		0.2f,	40.0f,	1.0f,	Pos },
+		{ "world.linear.i8",		1,		true,	8,		40.0f,		2.0f,	0.0f,	0,	0,		0,		0.2f,	40.0f,	1.0f,	Pos },
+		{ "world.slerp",			8,		true,	1,		10.0f,		0.5f,	0.0f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Pos },
+		{ "world.bone.i1",			9,		true,	1,		10000.0f,	500.0f,	0.0f,	0,	0,		0,		0.2f,	40.0f,	1.0f,	Pos },
+		{ "world.bone.i8",			9,		true,	8,		10000.0f,	500.0f,	0.0f,	0,	0,		0,		0.2f,	40.0f,	1.0f,	Pos },
+		{ "linear",					1,		false,	1,		40.0f,		2.0f,	0.0f,	0,	0,		0,		0.2f,	40.0f,	1.0f,	Pos },
+		{ "linear.velocity",		1,		false,	1,		40.0f,		2.0f,	0.0f,	0,	0,		0,		0.2f,	40.0f,	1.0f,	Both },
+		{ "slerp",					8,		false,	1,		10.0f,		0.5f,	0.0f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Pos },
+		{ "swing",					2,		false,	1,		10.0f,		0.5f,	0.0f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Pos },
+		{ "twist",					4,		false,	1,		10.0f,		0.5f,	0.0f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Pos },
+		{ "swing.twist",			6,		false,	1,		10.0f,		0.5f,	0.0f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Pos },
+		{ "slerp.locked",			8,		false,	1,		10.0f,		0.5f,	0.0f,	7,	0,		0,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "slerp.locked.i8",		8,		false,	8,		10.0f,		0.5f,	0.0f,	7,	0,		0,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "slerp.limited",			8,		false,	1,		10.0f,		0.5f,	0.0f,	7,	0,		7,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "motor.locked",			6,		false,	1,		10.0f,		0.5f,	0.0f,	7,	0,		0,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "motor.locked.i8",		6,		false,	8,		10.0f,		0.5f,	0.0f,	7,	0,		0,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "motor.limited",			6,		false,	1,		10.0f,		0.5f,	0.0f,	7,	0,		7,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "motor.hinge",			6,		false,	1,		10.0f,		0.5f,	0.0f,	7,	3,		4,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "motor.hinge.i8",			6,		false,	8,		50.0f,		1.0f,	0.0f,	7,	3,		4,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "motor.cone.i8",			6,		false,	8,		50.0f,		1.0f,	0.0f,	7,	0,		7,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "motor.weak",				6,		false,	8,		50.0f,		1.0f,	0.01f,	7,	0,		0,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "slerp.weak",				8,		false,	8,		50.0f,		1.0f,	0.01f,	7,	0,		0,		0.05f,	40.0f,	1.0f,	Pos },
+		{ "linear.weak",			1,		false,	8,		400.0f,		10.0f,	0.01f,	0,	0,		0,		0.2f,	0.0f,	1.0f,	Pos },
+		{ "velocity.linear",		1,		false,	8,		0.0f,		0.0f,	0.0f,	0,	0,		0,		0.2f,	0.0f,	1.0f,	NX_D6JOINT_DRIVE_VELOCITY },
+		{ "velocity.linear.weak",	1,		false,	8,		0.0f,		0.0f,	1.0f,	0,	0,		0,		0.2f,	0.0f,	1.0f,	NX_D6JOINT_DRIVE_VELOCITY },
+		// (a rigid motor: of at most its limit, none at 0; a drive to a pose takes no limit)
+		{ "velocity.linear",		1,		false,	8,		0.0f,		0.0f,	0.0f,	0,	0,		0,		0.2f,	0.0f,	1.0f,	Vel },
+		{ "velocity.linear.i1",		1,		false,	1,		0.0f,		0.0f,	0.1f,	0,	0,		0,		0.2f,	0.0f,	1.0f,	Vel },
+		{ "velocity.linear.i8",		1,		false,	8,		0.0f,		0.0f,	1.0f,	0,	0,		0,		0.2f,	0.0f,	1.0f,	Vel },
+		{ "velocity.motor",			6,		false,	8,		0.0f,		0.0f,	0.0f,	7,	0,		0,		0.05f,	40.0f,	1.0f,	Vel },
+		{ "velocity.motor.i1",		6,		false,	1,		0.0f,		0.0f,	0.02f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Vel },
+		{ "velocity.motor.i8",		6,		false,	8,		0.0f,		0.0f,	0.005f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Vel },
+		{ "both.linear",			1,		false,	8,		400.0f,		10.0f,	0.01f,	0,	0,		0,		0.2f,	0.0f,	1.0f,	Both },
+		{ "both.slerp",				8,		false,	8,		50.0f,		1.0f,	0.0f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Both },
+		{ "both.motor.off",			6,		false,	1,		50.0f,		1.0f,	0.0f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Both },
+		{ "both.motor.i1",			6,		false,	1,		50.0f,		1.0f,	1.0f,	0,	0,		0,		0.0f,	40.0f,	1.0f,	Both },
+		{ "both.motor.i8",			6,		false,	8,		50.0f,		1.0f,	0.5f,	7,	0,		0,		0.05f,	40.0f,	1.0f,	Both },
+	};
+	for( unsigned c=0; c<sizeof(Cases)/sizeof(Cases[0]); c++ )
+	{
+		RunDriveRow( Cases[c] );
+	}
+}
+
+/*-----------------------------------------------------------------------------
 	The order a library solves the joints of an island in (probes/joint-order.cpp): four bodies on a chain of three
 	point joints, each moved off its joints, no gravity, one solver iteration; the bodies made in one order, the joints
 	in another. Each body's place, speed and spin each step.
@@ -5182,6 +5416,12 @@ static void CaseRagdoll()
 	// (no gravity and no ground, 3: the joints alone, from the pose the game gave the bodies, and with the hips pushed)
 	RunRagdoll( "float",			NxVec3( 0.0f, 0.0f, 0.0f ),		3 );
 	RunRagdoll( "float.pushed",		NxVec3( 3.0f, 0.0f, 1.0f ),		3,	true );
+	// (held as by a death animation: the hips asked to stay, to topple over the feet, to turn on the spot)
+	RunRagdoll( "held.still",		NxVec3( 0.0f, 0.0f, 0.0f ),		1,	false,	RH_Still );
+	RunRagdoll( "held.pushed",		NxVec3( 3.0f, 0.0f, 1.0f ),		1,	false,	RH_Still );
+	RunRagdoll( "held.topple",		NxVec3( 0.0f, 0.0f, 0.0f ),		1,	false,	RH_Topple );
+	RunRagdoll( "held.turn",		NxVec3( 0.0f, 0.0f, 0.0f ),		1,	false,	RH_Turn );
+	RunRagdoll( "held.release",		NxVec3( 0.0f, 0.0f, 0.0f ),		1,	false,	RH_Release );
 }
 
 /*-----------------------------------------------------------------------------
@@ -7498,6 +7738,7 @@ static const FCase GCases[] =
 	{ "ragdoll",	CaseRagdoll },
 	{ "lock",		CaseLock },
 	{ "jointrow",	CaseJointRow },
+	{ "driverow",	CaseDriveRow },
 	{ "jointorder",	CaseJointOrder },
 	{ "pair",		CasePair },
 	{ "wheelon",	CaseWheelOn },

@@ -707,6 +707,10 @@ Where the work stands; updated in the commit that moves it. Every stage is done:
   2.7.3 cooked them, their convex edges included. vCTF-Sandstorm's BSP: 2,671 to 2,687 vertices (the stream's), 4,913
   to 4,925 of its triangles 2.7.3's, convex edges 4,733 of 4,913 to all 4,925. The certificate: only `stranded.K4`
   moves (24.9 to 24.8). vCTF-Sandstorm loads in 0.70 s (1.02 s before the hulls' and the meshes' reading).
+- A joint's drives as rows of the solver (`docs/porting/LOG.md`, "Death animations: a joint's drives solved with its
+  other rows"): the slerp drive ran before the solver and gave way in a chain, so a death animation's ragdoll turned
+  about its hips. physcall `driverow` and `ragdoll.held.*` are the check; against the 2.7.3 SDK for Linux nothing else
+  moves. The hoverboard 24.4 to 9.2; the walkers, the Manta, feign death and ordinary deaths to the last digit as before.
 
 ## A. The instruments (wrong here, everything after is in doubt)
 
