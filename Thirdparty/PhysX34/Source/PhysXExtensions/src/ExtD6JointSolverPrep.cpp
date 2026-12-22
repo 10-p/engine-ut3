@@ -94,7 +94,7 @@ namespace Ext
 			{
 				// -driveVelocity because velTarget is child (body1) - parent (body0) and Jacobian is 1 for body0 and -1 for parent
 				if(driving & (1<<(PxD6Drive::eX+i)))
-					g.linear(cA2w_m[i], -data.driveLinearVelocity[i], posErr[i], drives[PxD6Drive::eX+i]); 
+					g.linear(cA2w_m[i], -data.driveLinearVelocity[i], posErr[i], drives[PxD6Drive::eX+i], cA2w.p - cB2w.p); 
 			}
 		}
 
@@ -105,7 +105,20 @@ namespace Ext
 			const PxVec3& v = data.driveAngularVelocity;
 			PxQuat delta = d2cA_q.getConjugate() * cB2cA.q;
 
-			if(driving & (1<<PxD6Drive::eSLERP))
+			if((driving & (1<<PxD6Drive::eSLERP)) && (drives[PxD6Drive::eSLERP].flags & PxD6JointDriveFlag::eNX27_SOFT))
+			{
+				// engine-ut3: PhysX 2.7's slerp drive: a row for each axis e of the frame it pulls to, (v, w) the second
+				// frame's quaternion in it: the error 2 v.e, turning about the rate of that error, w e + v x e
+				const PxQuat target = cA2w.q * d2cA_q;
+				const PxVec3 error = delta.getImaginaryPart();
+				for(PxU32 i = 0; i < 3; i++)
+				{
+					PxVec3 unit(0.0f);
+					unit[i] = 1.0f;
+					g.angular(target.rotate(unit * delta.w + error.cross(unit)), 0.0f, -2.0f * error[i], drives[PxD6Drive::eSLERP]);
+				}
+			}
+			else if(driving & (1<<PxD6Drive::eSLERP))
 			{
 				PxVec3 velTarget = -cA2w.rotate(data.driveAngularVelocity);
 
@@ -119,18 +132,24 @@ namespace Ext
 			}
 			else 
 			{
-				if(driving & (1<<PxD6Drive::eTWIST))
-					g.angular(bX, v.x, -2.0f * delta.x, drives[PxD6Drive::eTWIST]); 
-
-				if(driving & (1<<PxD6Drive::eSWING))
+				// engine-ut3: PhysX 2.7's errors, of the second frame in the one the drive pulls to: 2 sin of half the turn
+				// about its axis, and for a swing how far its axes see the wanted axis off its own. A rigid velocity motor's
+				// swing rows turn about the first frame's axes instead, a soft row's about the second's.
+				const PxVec3 err = delta.rotateInv(PxVec3(1.f,0,0));
+				const PxReal turn = PxSqrt(delta.x * delta.x + delta.w * delta.w);
+				const PxVec3 error(turn > 1.0e-6f ? -2.0f * delta.x / turn : 0.0f, -err.z, err.y);
+				for(PxU32 i = 0; i < 3; i++)
 				{
-					PxVec3 err = delta.rotate(PxVec3(1.f,0,0));
-
-					if(!(locked & SWING1_FLAG))
-						g.angular(cB2w_m[1], v.y, err.z, drives[PxD6Drive::eSWING]);
-
-					if(!(locked & SWING2_FLAG))
-						g.angular(cB2w_m[2], v.z, -err.y, drives[PxD6Drive::eSWING]);
+					const PxD6Drive::Enum index = i ? PxD6Drive::eSWING : PxD6Drive::eTWIST;
+					if(!(driving & (1<<index)) || (locked & (i==0 ? TWIST_FLAG : i==1 ? SWING1_FLAG : SWING2_FLAG)))
+						continue;
+					const PxD6JointDrive& drive = drives[index];
+					const bool soft = drive.flags & PxD6JointDriveFlag::eNX27_SOFT;
+					const bool motor = drive.flags & PxD6JointDriveFlag::eNX27_MOTOR;
+					if(soft)
+						g.angular(cB2w_m[i], motor ? 0.0f : v[i], error[i], drive);
+					if(motor || !soft)
+						g.angular(i ? cA2w_m[i] : bX, v[i], 0.0f, PxD6JointDrive(0.0f, motor ? 1.0e6f : drive.damping, drive.forceLimit, true));
 				}
 			}
 		}

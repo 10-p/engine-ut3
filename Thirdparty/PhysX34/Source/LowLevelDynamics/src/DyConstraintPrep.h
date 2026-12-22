@@ -48,7 +48,8 @@ struct PxSolverConstraintDesc;
 namespace Dy
 {
 
-	static const PxU32 MAX_CONSTRAINT_ROWS = 12;
+	// engine-ut3: 12 in PhysX 3.4; a D6 joint whose twist and swings hold a pose and a speed has up to 14
+	static const PxU32 MAX_CONSTRAINT_ROWS = 14;
 	// engine-ut3: the rows a constraint of PxConstraintFlag::eROW_FORCES may have (a body's wheels against one thing)
 	static const PxU32 MAX_ROW_FORCES_ROWS = 64;
 

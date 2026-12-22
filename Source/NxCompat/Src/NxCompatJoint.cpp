@@ -33,113 +33,71 @@ static PxD6Motion::Enum NpMotion( NxD6JointMotion Motion )
 }
 
 /**
- * A drive as PhysX 2.7 runs it, given to PhysX 3.4 as the spring and damper that leave the same velocity after a step.
- *
- * Measured on the 2.7.3 library (tools/dev/physcall): a drive with the position bit is a soft row passed over once per
- * solver iteration, and once more after the positions are integrated. With s = h*spring + damping, a = h*K*s (K: what a
- * unit impulse on the row changes of its velocity) and q = 1/(1+a), each pass is v = q*v + (1-q)*target; the target is
- * the drive velocity (only with the velocity bit) less 0.7 of the position error per step, weighted h*spring/s, and
- * the pass after the integration has no position term. The damping acts whatever the velocity bit says. PhysX 3.4
- * solves a spring row once and exactly, so its spring and damper are chosen to give the N passes' result, and the
- * pass after the integration is the layer's (NpD6Joint::PostStep, with the share OutRelax of the way to the target).
- * A drive with the velocity bit alone is a rigid velocity motor, and so is an angular drive with it that is no slerp.
+ * A drive as PhysX 2.7 runs it (physcall driverow). With the position bit it is a soft
+ * row, solved in the passes with every other row of the step (PxD6JointDriveFlag::eNX27_SOFT), whatever its force limit;
+ * a linear or slerp drive's speed is that row's target, with the velocity bit. A twist or swing drive's speed is a rigid
+ * velocity motor's beside it, of at most the force limit (none at a limit of 0). Without the position bit there is that
+ * motor alone.
  */
-static PxD6JointDrive NpDrive( const NxJointDriveDesc& Drive, bool bVelocityIsRigid, PxReal K, PxU32 Iterations, PxReal Dt, PxReal& OutRelax )
+static PxD6JointDrive NpDrive( const NxJointDriveDesc& Drive, bool bOwnMotor )
 {
-	OutRelax = 0.0f;
-	const PxReal Limit = (Drive.forceLimit > 0.0f && Drive.forceLimit < PX_MAX_F32) ? Drive.forceLimit : PX_MAX_F32;
-	if( (Drive.driveType & NX_D6JOINT_DRIVE_VELOCITY) && (bVelocityIsRigid || !(Drive.driveType & NX_D6JOINT_DRIVE_POSITION)) )
+	const bool bPosition = (Drive.driveType & NX_D6JOINT_DRIVE_POSITION) != 0;
+	const PxReal Limit = Drive.forceLimit < PX_MAX_F32 ? PxMax( Drive.forceLimit, 0.0f ) : PX_MAX_F32;
+	const bool bMotor = (Drive.driveType & NX_D6JOINT_DRIVE_VELOCITY) && (bOwnMotor || !bPosition) && Limit > 0.0f;
+	if( bPosition )
 	{
-		// held to the target velocity: a damper so strong that one step reaches it
-		return PxD6JointDrive( 0.0f, 1.0e6f, Limit, true );
+		PxD6JointDrive Out( PxMax( Drive.spring, 0.0f ), PxMax( Drive.damping, 0.0f ), Limit, false );
+		Out.flags = bMotor ? PxD6JointDriveFlag::eNX27_SOFT | PxD6JointDriveFlag::eNX27_MOTOR : PxD6JointDriveFlags( PxD6JointDriveFlag::eNX27_SOFT );
+		return Out;
 	}
-	if( !(Drive.driveType & NX_D6JOINT_DRIVE_POSITION) )
-	{
-		return PxD6JointDrive( 0.0f, 0.0f, PX_MAX_F32, false );
-	}
-	const PxReal Spring = PxMax( Drive.spring, 0.0f );
-	const PxReal Damping = PxMax( Drive.damping, 0.0f );
-	const PxReal S = Dt * Spring + Damping;
-	if( S <= 0.0f || K <= 0.0f || Dt <= 0.0f )
-	{
-		return PxD6JointDrive( 0.0f, 0.0f, PX_MAX_F32, false );
-	}
-	const PxReal q = 1.0f / (1.0f + Dt * K * S);
-	const PxReal qN = PxPow( q, (PxReal)PxMax<PxU32>( Iterations, 1 ) );
-	const PxReal ErpOut = 0.7f * Dt * Spring / S;
-	const PxReal SOut = (qN > 1.0e-6f ? (1.0f / qN - 1.0f) : 1.0e6f) / (Dt * K);
-	OutRelax = 1.0f - q;
-	return PxD6JointDrive( ErpOut * SOut / Dt, SOut * (1.0f - ErpOut), Limit, false );
+	// (held to the target velocity: a damper so strong that one step reaches it)
+	return bMotor ? PxD6JointDrive( 0.0f, 1.0e6f, Limit, true ) : PxD6JointDrive( 0.0f, 0.0f, PX_MAX_F32, false );
 }
 
-/** A body as a joint row sees it: its inverse mass and inverse inertia in the world, scaled by its share in the joint. */
-struct NpRowBody
+/** The joint's drives and the speeds they aim at, from Desc. */
+void NpD6Joint::SetDrives()
 {
-	PxRigidDynamic*	Dyn;
-	bool			bMoves;
-	PxReal			InvMass;
-	PxMat33			InvInertia;
-	PxVec3			Com;
-	PxU32			Iterations;
-	PxVec3			LinVel, AngVel;
-
-	NpRowBody( const NpActor* Actor, PxReal Scale )
+	const NxJointDriveDesc* LinearDrives[3] = { &Desc.xDrive, &Desc.yDrive, &Desc.zDrive };
+	PxVec3 LinearTarget( 0.0f ), AngularTarget( 0.0f );
+	for( int i=0; i<3; i++ )
 	{
-		Dyn = Actor ? Actor->Dyn : 0;
-		bMoves = Actor && Actor->CanMove() && Scale > 0.0f;
-		InvMass = 0.0f;
-		InvInertia = PxMat33( PxZero );
-		Com = PxVec3( 0.0f );
-		Iterations = 0;
-		LinVel = AngVel = PxVec3( 0.0f );
-		if( Dyn )
+		D6->setDrive( (PxD6Drive::Enum)(PxD6Drive::eX + i), NpDrive( *LinearDrives[i], false ) );
+		if( LinearDrives[i]->driveType & NX_D6JOINT_DRIVE_VELOCITY )
 		{
-			const PxTransform Pose = Dyn->getGlobalPose() * Dyn->getCMassLocalPose();
-			Com = Pose.p;
-			LinVel = Dyn->getLinearVelocity();
-			AngVel = Dyn->getAngularVelocity();
-			if( Actor->CanMove() )
-			{
-				PxU32 Pos, Vel;
-				Dyn->getSolverIterationCounts( Pos, Vel );
-				Iterations = Pos;
-			}
-			if( bMoves )
-			{
-				const PxMat33 R( Pose.q );
-				InvInertia = R * PxMat33::createDiagonal( Dyn->getMassSpaceInvInertiaTensor() * Scale ) * R.getTranspose();
-				InvMass = Dyn->getInvMass() * Scale;
-			}
+			LinearTarget[i] = Desc.driveLinearVelocity[i];
 		}
 	}
-	/** what a unit impulse along Axis at Point changes of the point's velocity along Axis */
-	PxReal LinearResponse( const PxVec3& Axis, const PxVec3& Point ) const
+	const bool bSlerp = (Desc.flags & NX_D6JOINT_SLERP_DRIVE) != 0;
+	// (a slerp drive asked for a speed too is given as a twist and a swing drive of the same spring)
+	const bool bSlerpToPose = bSlerp && (Desc.slerpDrive.driveType & NX_D6JOINT_DRIVE_POSITION)
+		&& (!(Desc.slerpDrive.driveType & NX_D6JOINT_DRIVE_VELOCITY) || Desc.driveAngularVelocity.isZero());
+	const PxD6JointDrive None( 0.0f, 0.0f, PX_MAX_F32, false );
+	// which of the three angular axes a drive covers: twist the first, swing the other two, slerp all
+	const NxJointDriveDesc& Twist = bSlerp ? Desc.slerpDrive : Desc.twistDrive;
+	const NxJointDriveDesc& Swing = bSlerp ? Desc.slerpDrive : Desc.swingDrive;
+	// (an angular drive's speed goes with its motor: none without a force limit)
+	const bool bTwistSpeed = (Twist.driveType & NX_D6JOINT_DRIVE_VELOCITY) && (bSlerp || Twist.forceLimit > 0.0f);
+	const bool bSwingSpeed = (Swing.driveType & NX_D6JOINT_DRIVE_VELOCITY) && (bSlerp || Swing.forceLimit > 0.0f);
+	D6->setDrive( PxD6Drive::eSLERP, bSlerpToPose ? NpDrive( Desc.slerpDrive, false ) : None );
+	D6->setDrive( PxD6Drive::eTWIST, bSlerpToPose ? None : NpDrive( Twist, !bSlerp ) );
+	D6->setDrive( PxD6Drive::eSWING, bSlerpToPose ? None : NpDrive( Swing, !bSlerp ) );
+	if( !bSlerpToPose )
 	{
-		const PxVec3 Arm = (Point - Com).cross( Axis );
-		return InvMass + Arm.dot( InvInertia * Arm );
+		if( bTwistSpeed )
+		{
+			AngularTarget.x = Desc.driveAngularVelocity.x;
+		}
+		if( bSwingSpeed )
+		{
+			AngularTarget.y = Desc.driveAngularVelocity.y;
+			AngularTarget.z = Desc.driveAngularVelocity.z;
+		}
 	}
-	PxReal AngularResponse( const PxVec3& Axis ) const
-	{
-		return Axis.dot( InvInertia * Axis );
-	}
-	PxVec3 PointVelocity( const PxVec3& Point ) const
-	{
-		return LinVel + AngVel.cross( Point - Com );
-	}
-	void ApplyLinear( const PxVec3& Impulse, const PxVec3& Point )
-	{
-		LinVel += Impulse * InvMass;
-		AngVel += InvInertia * (Point - Com).cross( Impulse );
-	}
-	void ApplyAngular( const PxVec3& Impulse )
-	{
-		AngVel += InvInertia * Impulse;
-	}
-};
+	D6->setDriveVelocity( LinearTarget, AngularTarget );
+}
 
 void NpD6Joint::Step( NxReal Dt )
 {
-	NumRows = 0;
 	if( !D6 || bBroken )
 	{
 		return;
@@ -167,243 +125,12 @@ void NpD6Joint::Step( NxReal Dt )
 		D6->setInvMassScale1( Scale[1] );
 		D6->setInvInertiaScale1( Scale[1] );
 	}
-
-	// (nothing to set for a joint whose bodies both rest)
-	const bool bAwake0 = Actors[0] && Actors[0]->CanMove() && !Actors[0]->Dyn->isSleeping();
-	const bool bAwake1 = Actors[1] && Actors[1]->CanMove() && !Actors[1]->Dyn->isSleeping();
-	if( !bAwake0 && !bAwake1 )
-	{
-		return;
-	}
-	const NxJointDriveDesc* LinearDrives[3] = { &Desc.xDrive, &Desc.yDrive, &Desc.zDrive };
-	const NxU32 LinearBits = Desc.xDrive.driveType | Desc.yDrive.driveType | Desc.zDrive.driveType;
-	const bool bSlerp = (Desc.flags & NX_D6JOINT_SLERP_DRIVE) != 0;
-	const NxU32 AngularBits = bSlerp ? Desc.slerpDrive.driveType : (Desc.swingDrive.driveType | Desc.twistDrive.driveType);
-	if( !(LinearBits | AngularBits) )
-	{
-		return;
-	}
-	const NpRowBody Body0( Actors[0], Scale[0] );
-	const NpRowBody Body1( Actors[1], Scale[1] );
-	const PxU32 Iterations = PxMax( Body0.Iterations, Body1.Iterations );
-	// the joint's frame on each body, in the world: the drives act along the first body's
-	const PxTransform Frame0 = (Actors[0] ? Actors[0]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR0 );
-	const PxTransform Frame1 = (Actors[1] ? Actors[1]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR1 );
-	const PxMat33 Axes( Frame0.q );
-	const PxVec3 LinearTarget = (LinearBits & NX_D6JOINT_DRIVE_VELOCITY) ? N2P( Desc.driveLinearVelocity ) : PxVec3( 0.0f );
-	const PxVec3 AngularTarget = (AngularBits & NX_D6JOINT_DRIVE_VELOCITY) ? N2P( Desc.driveAngularVelocity ) : PxVec3( 0.0f );
-	PxReal Angular[3];
-	PxReal Relax;
-	for( int i=0; i<3; i++ )
-	{
-		const PxReal K = Body0.LinearResponse( Axes[i], Frame0.p ) + Body1.LinearResponse( Axes[i], Frame1.p );
-		D6->setDrive( (PxD6Drive::Enum)(PxD6Drive::eX + i), NpDrive( *LinearDrives[i], false, K, Iterations, Dt, Relax ) );
-		if( Relax > 0.0f )
-		{
-			FDriveRow& Row = Rows[NumRows++];
-			Row.Axis = Axes[i];
-			Row.Relax = Relax;
-			Row.Target = (LinearDrives[i]->driveType & NX_D6JOINT_DRIVE_VELOCITY) ? LinearTarget[i] : 0.0f;
-			Row.bAngular = false;
-			Row.bKept = false;
-		}
-		Angular[i] = Body0.AngularResponse( Axes[i] ) + Body1.AngularResponse( Axes[i] );
-	}
-	const PxD6JointDrive None( 0.0f, 0.0f, PX_MAX_F32, false );
-	// (a slerp drive that pulls to a pose, with no speed asked for: its own rows)
-	if( bSlerp && (Desc.slerpDrive.driveType & NX_D6JOINT_DRIVE_POSITION) && (!(Desc.slerpDrive.driveType & NX_D6JOINT_DRIVE_VELOCITY) || Desc.driveAngularVelocity.isZero()) )
-	{
-		D6->setDrive( PxD6Drive::eSLERP, None );
-		D6->setDrive( PxD6Drive::eSWING, None );
-		D6->setDrive( PxD6Drive::eTWIST, None );
-		D6->setDriveVelocity( LinearTarget, PxVec3( 0.0f ) );
-		StepSlerp( Dt );
-		return;
-	}
-	// which of the three angular axes a drive covers: slerp all, twist the first, swing the other two
-	const NxJointDriveDesc* AngularDrives[3] = { bSlerp ? &Desc.slerpDrive : &Desc.twistDrive, bSlerp ? &Desc.slerpDrive : &Desc.swingDrive, bSlerp ? &Desc.slerpDrive : &Desc.swingDrive };
-	// A slerp drive with the velocity bit is given as a twist and a swing drive of the same spring (one with the
-	// position bit alone has its own rows, StepSlerp).
-	D6->setDrive( PxD6Drive::eSLERP, None );
-	D6->setDrive( PxD6Drive::eSWING, NpDrive( *AngularDrives[1], !bSlerp, 0.5f * (Angular[1] + Angular[2]), Iterations, Dt, Relax ) );
-	D6->setDrive( PxD6Drive::eTWIST, NpDrive( *AngularDrives[0], !bSlerp, Angular[0], Iterations, Dt, Relax ) );
-	for( int i=0; i<3; i++ )
-	{
-		// (each axis's own response for the pass after the step)
-		NpDrive( *AngularDrives[i], !bSlerp, Angular[i], Iterations, Dt, Relax );
-		if( Relax > 0.0f )
-		{
-			FDriveRow& Row = Rows[NumRows++];
-			Row.Axis = Axes[i];
-			Row.Relax = Relax;
-			Row.Target = (AngularDrives[i]->driveType & NX_D6JOINT_DRIVE_VELOCITY) ? AngularTarget[i] : 0.0f;
-			Row.bAngular = true;
-			Row.bKept = false;
-		}
-	}
-	D6->setDriveVelocity( LinearTarget, AngularTarget );
-}
-
-/**
- * A slerp drive with the position bit, as the 2.7.3 library runs it (tools/dev/physcall/probes/drive-slerp.cpp):
- * three soft rows like any drive's (NpDrive), one per axis of the frame the drive pulls to. With (v, w) the
- * quaternion of the second body's joint frame in that frame (w not negative), the row of axis e has the error
- * 2 v.e and turns about w e + v x e: the rate of that error. So a row's reach shrinks with the cosine of half the
- * angle about its own axis, which is what tells a slerp drive from a swing drive at large angles.
- * The passes before the bodies move are made here; the pass after it is PostStep's, over the same rows.
- */
-void NpD6Joint::StepSlerp( NxReal Dt )
-{
-	NpRowBody Body0( Actors[0], Scale[0] );
-	NpRowBody Body1( Actors[1], Scale[1] );
-	const PxU32 Iterations = PxMax<PxU32>( PxMax( Body0.Iterations, Body1.Iterations ), 1 );
-	const PxReal Spring = PxMax( Desc.slerpDrive.spring, 0.0f );
-	const PxReal Soft = Dt * Spring + PxMax( Desc.slerpDrive.damping, 0.0f );
-	if( Soft <= 0.0f || Dt <= 0.0f || (!Body0.bMoves && !Body1.bMoves) )
-	{
-		return;
-	}
-	const PxQuat Frame0 = ((Actors[0] ? Actors[0]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR0 )).q;
-	const PxQuat Frame1 = ((Actors[1] ? Actors[1]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR1 )).q;
-	NxQuat Wanted = Desc.driveOrientation;
-	Wanted.normalize();
-	const PxQuat Target = Frame0 * N2P(Wanted);
-	PxQuat Error = Target.getConjugate() * Frame1;
-	if( Error.w < 0.0f )
-	{
-		Error = -Error;
-	}
-	const PxVec3 V( Error.x, Error.y, Error.z );
-	// what the torques of this step will add to the second body's turning against the first's (the frame's angular
-	// acceleration as the step takes it: NpActor::AddFrameForce)
-	PxVec3 Pending( 0.0f );
-	for( int i=0; i<2; i++ )
-	{
-		NpActor* Actor = Actors[i];
-		if( Actor && Actor->CanMove() && !Actor->IsKinematic() && !Actor->FrameAngAcc.isZero() )
-		{
-			const PxVec3 Change = Actor->FrameAngAcc * Dt;
-			Pending += i ? Change : -Change;
-		}
-	}
-	PxReal Response[3], Goal[3];
-	const PxU32 First = NumRows;
-	for( int i=0; i<3; i++ )
-	{
-		PxVec3 Unit( 0.0f );
-		Unit[i] = 1.0f;
-		const PxVec3 Axis = Target.rotate( Unit * Error.w + V.cross(Unit) );
-		const PxReal K = Body0.AngularResponse( Axis ) + Body1.AngularResponse( Axis );
-		if( K <= 0.0f )
-		{
-			continue;
-		}
-		Response[NumRows - First] = K;
-		Goal[NumRows - First] = -0.7f * (Dt * Spring / Soft) * 2.0f * V[i] / Dt;
-		FDriveRow& Row = Rows[NumRows++];
-		Row.Axis = Axis;
-		Row.Relax = 1.0f - 1.0f / (1.0f + Dt * K * Soft);
-		Row.Target = 0.0f;
-		Row.bAngular = true;
-		Row.bKept = true;
-		Row.Response = K;
-		Row.Turn[0] = Body0.InvInertia * Axis;
-		Row.Turn[1] = Body1.InvInertia * Axis;
-	}
-	const PxVec3 Before0 = Body0.AngVel, Before1 = Body1.AngVel;
-	for( PxU32 Pass=0; Pass<Iterations; Pass++ )
-	{
-		for( PxU32 i=First; i<NumRows; i++ )
-		{
-			const FDriveRow& Row = Rows[i];
-			const PxReal Velocity = (Body1.AngVel - Body0.AngVel + Pending).dot( Row.Axis );
-			const PxVec3 Impulse = Row.Axis * (Row.Relax * (Goal[i - First] - Velocity) / Response[i - First]);
-			Body1.ApplyAngular( Impulse );
-			Body0.ApplyAngular( -Impulse );
-		}
-	}
-	if( Body0.bMoves && Body0.AngVel != Before0 )
-	{
-		Body0.Dyn->setAngularVelocity( Body0.AngVel, true );
-	}
-	if( Body1.bMoves && Body1.AngVel != Before1 )
-	{
-		Body1.Dyn->setAngularVelocity( Body1.AngVel, true );
-	}
 }
 
 bool NpD6Joint::HasSoftLinearLimit() const
 {
 	const bool bLimited = Desc.xMotion == NX_D6JOINT_MOTION_LIMITED || Desc.yMotion == NX_D6JOINT_MOTION_LIMITED || Desc.zMotion == NX_D6JOINT_MOTION_LIMITED;
 	return bLimited && Desc.linearLimit.spring > 0.0f;
-}
-
-void NpD6Joint::PostStep( NxReal Dt )
-{
-	if( !NumRows || !D6 || bBroken )
-	{
-		return;
-	}
-	NpRowBody Body0( Actors[0], Scale[0] );
-	NpRowBody Body1( Actors[1], Scale[1] );
-	const bool bAwake0 = Body0.bMoves && !Body0.Dyn->isSleeping();
-	const bool bAwake1 = Body1.bMoves && !Body1.Dyn->isSleeping();
-	if( !bAwake0 && !bAwake1 )
-	{
-		return;
-	}
-	const PxVec3 Anchor0 = ((Actors[0] ? Actors[0]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR0 )).p;
-	const PxVec3 Anchor1 = ((Actors[1] ? Actors[1]->Px->getGlobalPose() : PxTransform( PxIdentity )) * D6->getLocalPose( PxJointActorIndex::eACTOR1 )).p;
-	bool bChanged = false;
-	for( PxU32 i=0; i<NumRows; i++ )
-	{
-		const FDriveRow& Row = Rows[i];
-		if( Row.bKept )
-		{
-			// (the library makes this row's last pass with the row as it was before the bodies moved)
-			const PxReal Change = Row.Relax * (Row.Target - (Body1.AngVel - Body0.AngVel).dot( Row.Axis )) / Row.Response;
-			Body1.AngVel += Row.Turn[1] * Change;
-			Body0.AngVel -= Row.Turn[0] * Change;
-			bChanged = true;
-			continue;
-		}
-		const PxReal K = Row.bAngular
-			? Body0.AngularResponse( Row.Axis ) + Body1.AngularResponse( Row.Axis )
-			: Body0.LinearResponse( Row.Axis, Anchor0 ) + Body1.LinearResponse( Row.Axis, Anchor1 );
-		if( K <= 0.0f )
-		{
-			continue;
-		}
-		// the second body's velocity against the first's along the row
-		const PxReal Velocity = Row.bAngular
-			? (Body1.AngVel - Body0.AngVel).dot( Row.Axis )
-			: (Body1.PointVelocity( Anchor1 ) - Body0.PointVelocity( Anchor0 )).dot( Row.Axis );
-		const PxVec3 Impulse = Row.Axis * (Row.Relax * (Row.Target - Velocity) / K);
-		if( Row.bAngular )
-		{
-			Body1.ApplyAngular( Impulse );
-			Body0.ApplyAngular( -Impulse );
-		}
-		else
-		{
-			Body1.ApplyLinear( Impulse, Anchor1 );
-			Body0.ApplyLinear( -Impulse, Anchor0 );
-		}
-		bChanged = true;
-	}
-	if( bChanged )
-	{
-		if( bAwake0 )
-		{
-			Body0.Dyn->setLinearVelocity( Body0.LinVel, false );
-			Body0.Dyn->setAngularVelocity( Body0.AngVel, false );
-		}
-		if( bAwake1 )
-		{
-			Body1.Dyn->setLinearVelocity( Body1.LinVel, false );
-			Body1.Dyn->setAngularVelocity( Body1.AngVel, false );
-		}
-	}
 }
 
 static inline PxReal NpClampAngle( PxReal Angle, PxReal Low, PxReal High )
@@ -515,7 +242,7 @@ void NpD6Joint::Apply()
 	D6->setMotion( PxD6Axis::eSWING1, NpMotion( Desc.swing1Motion ) );
 	D6->setMotion( PxD6Axis::eSWING2, NpMotion( Desc.swing2Motion ) );
 
-	// (the drives' springs are set before every step, from the bodies as they then are: Step)
+	SetDrives();
 	NxQuat q = Desc.driveOrientation;
 	q.normalize();
 	D6->setDrivePosition( PxTransform( N2P( Desc.drivePosition ), N2P(q) ) );
@@ -751,14 +478,14 @@ void NxD6Joint::setDriveLinearVelocity( const NxVec3& LinVel )
 {
 	NpD6Joint* J = NpD6(this);
 	J->Desc.driveLinearVelocity = LinVel;
-	J->D6->setDriveVelocity( N2P(LinVel), N2P( J->Desc.driveAngularVelocity ) );
+	J->SetDrives();
 }
 
 void NxD6Joint::setDriveAngularVelocity( const NxVec3& AngVel )
 {
 	NpD6Joint* J = NpD6(this);
 	J->Desc.driveAngularVelocity = AngVel;
-	J->D6->setDriveVelocity( N2P( J->Desc.driveLinearVelocity ), N2P(AngVel) );
+	J->SetDrives();
 }
 
 /*-----------------------------------------------------------------------------

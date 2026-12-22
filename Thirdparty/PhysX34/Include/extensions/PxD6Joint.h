@@ -141,7 +141,12 @@ struct PxD6JointDriveFlag
 {
 	enum Enum
 	{
-		eACCELERATION	= 1	//!< drive spring is for the acceleration at the joint (rather than the force) 
+		eACCELERATION	= 1,	//!< drive spring is for the acceleration at the joint (rather than the force) 
+		// engine-ut3: the drive's rows are PhysX 2.7's soft rows (Px1DConstraintFlag::eRELAXED), without a force limit
+		eNX27_SOFT		= 2,
+		// engine-ut3: with eNX27_SOFT, a twist or swing drive that holds a speed too: each soft row is followed by a rigid
+		// one to the drive's speed, of at most forceLimit
+		eNX27_MOTOR		= 4
 	};
 };
 typedef PxFlags<PxD6JointDriveFlag::Enum, PxU32> PxD6JointDriveFlags;
