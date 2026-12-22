@@ -11,7 +11,7 @@
 #                                                reference side of A/B runs against retail (run it -nohomedir so
 #                                                its inis and logs stay in the tree)
 #   tools/dev/mkrun.sh --demo <name> <build-dir>     the UT3 demo as installed (UT3_DEMO_ASSETS, default
-#                                                <work>/../WorkUnreal/assets/ut3-demo-assets, read-only) with the
+#                                                <work>/../unreal-assets/ut3-demo-assets, read-only) with the
 #                                                engine's own script, as a development tree compiles it
 #                                                (UT3_DEMO_SCRIPT, default <work>/run/ut3-min-linux/UTGame/Script): the demo's script cannot
 #                                                run on this engine. The demo's UTGame.u is in the tree as
@@ -38,7 +38,7 @@ copy_inis() {   # <from Config folder> <to Config folder>
   chmod 644 "$2"/*.ini
 }
 RETAIL=0; [ "$1" = --retail ] && { RETAIL=1; shift; }
-DEMO=0; [ "$1" = --demo ] && { DEMO=1; RETAIL=1; shift; UT3_ASSETS=${UT3_DEMO_ASSETS:-$(dirname "$W")/WorkUnreal/assets/ut3-demo-assets}; }
+DEMO=0; [ "$1" = --demo ] && { DEMO=1; RETAIL=1; shift; UT3_ASSETS=${UT3_DEMO_ASSETS:-$(dirname "$W")/unreal-assets/ut3-demo-assets}; }
 if [ "$1" = --retail-exe ]; then
   # (retail's exe reads LZO packages and Bink movies only: this tree needs the game as installed, not the cooked folder)
   ASSETS=${UT3_RETAIL_INSTALL:-}; RUN=$W/run/$2
