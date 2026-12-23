@@ -2281,8 +2281,11 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 
 #if !FINAL_RELEASE
 	#if WITH_UE3_NETWORKING
-			// regular clients can listen for propagation requests
-			FObjectPropagator::SetPropagator(&ListenPropagator);
+			// regular clients can listen for propagation requests: it runs the commands of anyone who reaches the port
+			if( FDebugServer::IsRequested() )
+			{
+				FObjectPropagator::SetPropagator(&ListenPropagator);
+			}
 	#endif	//#if WITH_UE3_NETWORKING
 #endif
 		}

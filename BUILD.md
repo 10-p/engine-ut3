@@ -394,8 +394,9 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
 - **Always.** The `set` command changes none of the settings that name folders: those are edited in the ini. Only `http`
   and `https` addresses are opened in a browser. A line break in a section's or a setting's name is written as `_`; one
   in a value is written as `\n`, and read back.
-- **Unreal Console.** The debug channel (UDP 13500), the remote console (13650) and the statistics channel (UDP 13000)
-  open only with `-remoteconsole` (or `-debugconsoleport=N`): the first two run the commands of anyone who reaches them.
+- **Unreal Console and the editor's live link.** The debug channel (UDP 13500), the remote console (13650), the editor's
+  object propagator (UDP 9989) and the statistics channel (UDP 13000) open only with `-remoteconsole` (or
+  `-debugconsoleport=N`): the first three run the commands of anyone who reaches them.
 
 ## The editor
 
