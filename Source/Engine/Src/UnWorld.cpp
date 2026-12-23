@@ -863,7 +863,7 @@ void UWorld::VerifyNavList( const TCHAR* DebugTxt, ANavigationPoint* IngoreNav )
 	}
 	if (ListErrorCount != 0)
 	{
-		debugf( DebugTxt );
+		debugf( TEXT("%s"), DebugTxt );
 		debugf(NAME_Warning,TEXT("%d errors found, currently loaded levels:"),ListErrorCount);
 		for (INT Idx = 0; Idx < GWorld->Levels.Num(); Idx++)
 		{

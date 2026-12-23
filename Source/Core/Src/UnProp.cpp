@@ -190,11 +190,11 @@ UBOOL UProperty::ValidateImportFlags( DWORD PortFlags, FOutputDevice* ErrorHandl
 
 		if( ErrorHandler != NULL )
 		{
-			ErrorHandler->Logf( *ErrorMsg );
+			ErrorHandler->Logf( TEXT("%s"), *ErrorMsg );
 		}
 		else
 		{
-			GWarn->Logf( NAME_Warning, *ErrorMsg );
+			GWarn->Logf( NAME_Warning, TEXT("%s"), *ErrorMsg );
 		}
 
 		bResult = FALSE;

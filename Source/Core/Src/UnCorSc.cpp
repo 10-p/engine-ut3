@@ -72,7 +72,7 @@ INT GCastDuplicate=0;
 #if DO_GUARD
 	static INT Runaway=0;
 	static INT Recurse=0;
-	#define CHECK_RUNAWAY {if( ++Runaway > RUNAWAY_LIMIT ) {if(!GDebugger||!GDebugger->NotifyInfiniteLoop()) { debugf(*Stack.GetStackTrace()); Stack.Logf( NAME_Critical, TEXT("Runaway loop detected (over %i iterations)"), RUNAWAY_LIMIT ); } Runaway=0;}}
+	#define CHECK_RUNAWAY {if( ++Runaway > RUNAWAY_LIMIT ) {if(!GDebugger||!GDebugger->NotifyInfiniteLoop()) { debugf(TEXT("%s"), *Stack.GetStackTrace()); Stack.Logf( NAME_Critical, TEXT("Runaway loop detected (over %i iterations)"), RUNAWAY_LIMIT ); } Runaway=0;}}
 	void GInitRunaway() {Recurse=Runaway=0;}
 #else
 	#define CHECK_RUNAWAY
@@ -5845,7 +5845,7 @@ void UObject::ProcessInternal( FFrame& Stack, RESULT_DECL )
 			}
 			else
 			{
-				debugf(*Stack.GetStackTrace());
+				debugf(TEXT("%s"), *Stack.GetStackTrace());
 				Stack.Logf( NAME_Critical, TEXT("Infinite script recursion (%i calls) detected"), RECURSE_LIMIT );
 			}
 		}

@@ -5062,7 +5062,7 @@ void LogLazyArrayPerfIssue()
 	StackTrace[0] = 0;
 	// Walk the stack and dump it to the allocated memory.
 	appStackWalkAndDump( StackTrace, StackTraceSize, 3 );
-	debugf( NAME_Warning, ANSI_TO_TCHAR(StackTrace) );
+	debugf( NAME_Warning, TEXT("%s"), ANSI_TO_TCHAR(StackTrace) );
 	appSystemFree( StackTrace );
 
 #endif // #fi stacktrace capability

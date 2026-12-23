@@ -1464,7 +1464,7 @@ UBOOL UGameEngine::Browse( FURL URL, FString& Error )
 	else if (URL.HasOption(TEXT("failed")) || URL.HasOption(TEXT("closed")))
 	{
 		// Handle failure URL.
-		debugf( NAME_Log, *LocalizeError(TEXT("AbortToEntry"),TEXT("Engine")) );
+		debugf( NAME_Log, TEXT("%s"), *LocalizeError(TEXT("AbortToEntry"),TEXT("Engine")) );
 		if (GWorld != NULL)
 		{
 			ResetLoaders( GWorld->GetOuter() );
@@ -2110,7 +2110,7 @@ UBOOL UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, FString& Er
 						if (Package->GetGuid() != Info.Guid)
 						{
 							Error = FString::Printf(TEXT("Package '%s' version mismatch [package %s, info %s]"), *Package->GetName(), *Package->GetGuid().String(), *Info.Guid.String());
-							debugf(NAME_Error, *Error);
+							debugf(NAME_Error, TEXT("%s"), *Error);
 							return FALSE;
 						}
 						// record info in package map
@@ -2120,7 +2120,7 @@ UBOOL UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, FString& Er
 						{
 							// the indices will be mismatched in this case as there's no real server to adjust them for our older package version
 							Error = FString::Printf(TEXT("Package '%s' version mismatch"), *Info.PackageName.ToString());
-							debugf(NAME_Error, *Error);
+							debugf(NAME_Error, TEXT("%s"), *Error);
 							return FALSE;
 						}
 						// tell the server what we have
@@ -2130,7 +2130,7 @@ UBOOL UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, FString& Er
 					{
 						//@todo ronp connection
 						Error = FString::Printf(TEXT("Required package '%s' not found (download was already attempted)"), *Info.PackageName.ToString());
-						debugf(NAME_Error, *Error);
+						debugf(NAME_Error, TEXT("%s"), *Error);
 						return FALSE;
 					}
 				}
@@ -2188,7 +2188,7 @@ UBOOL UGameEngine::LoadMap( const FURL& URL, UPendingLevel* Pending, FString& Er
 			// Log why the listen couldn't happen
 			//Error = FString::Printf(LocalizeSecure(LocalizeError(TEXT("ServerListen"),TEXT("Engine")),*Error2));
 			Error = FString::Printf(LocalizeSecure(LocalizeError(TEXT("NetworkInit"),TEXT("Engine")),*Error2));
-			debugf(NAME_Error, *Error);
+			debugf(NAME_Error, TEXT("%s"), *Error);
 			bHadListenError = TRUE;
 		}
  	}
@@ -2305,7 +2305,7 @@ static void AsyncMapChangeLevelLoadCompletionCallback( UObject* LevelPackage, vo
 			// NULL levels can happen if existing package but not level is specified as a level name.
 			GameEngine->PendingMapChangeFailureDescription = FString::Printf(TEXT("Couldn't find level in package %s"), *LevelPackage->GetName());
 			debugf( NAME_Error, TEXT( "ERROR ERROR %s was not found in the PackageCache It must exist or the Level Loading Action will FAIL!!!! " ), *LevelPackage->GetName() );
-			debugf( NAME_Warning, *GameEngine->PendingMapChangeFailureDescription );
+			debugf( NAME_Warning, TEXT("%s"), *GameEngine->PendingMapChangeFailureDescription );
 			debugf( NAME_Error, TEXT( "ERROR ERROR %s was not found in the PackageCache It must exist or the Level Loading Action will FAIL!!!! " ), *LevelPackage->GetName() );
 		}
 

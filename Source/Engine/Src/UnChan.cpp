@@ -1297,7 +1297,7 @@ void UActorChannel::ReplicateActor()
 	if (bIsReplicatingActor)
 	{
 		FString Error(FString::Printf(TEXT("Attempt to replicate '%s' while already replicating that Actor!"), *Actor->GetName()));
-		debugf(*Error);
+		debugf(TEXT("%s"), *Error);
 		appErrorfSlow(*Error);
 		return;
 	}

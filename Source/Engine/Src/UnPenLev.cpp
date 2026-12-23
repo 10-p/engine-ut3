@@ -429,7 +429,7 @@ void UNetPendingLevel::ReceiveNextFile( UNetConnection* Connection )
 UBOOL UNetPendingLevel::NotifySendingFile( UNetConnection* Connection, FGuid Guid )
 {
 	// Server has requested a file from this client.
-	debugf( NAME_DevNet, *LocalizeError(TEXT("RequestDenied"),TEXT("Engine")) );
+	debugf( NAME_DevNet, TEXT("%s"), *LocalizeError(TEXT("RequestDenied"),TEXT("Engine")) );
 	return 0;
 
 }

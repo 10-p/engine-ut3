@@ -1815,7 +1815,7 @@ UAudioComponent* APlayerController::GetPooledAudioComponent(USoundCue* ASound, A
 				debugf(NAME_Warning, TEXT("Exceeded max concurrent active HearSound() sounds! Sound list:"));
 				for (i = 0; i < MaxConcurrentHearSounds; i++)
 				{
-					debugf(*HearSoundActiveComponents(i)->SoundCue->GetPathName());
+					debugf(TEXT("%s"), *HearSoundActiveComponents(i)->SoundCue->GetPathName());
 				}
 			}
 			// overwrite oldest sound
@@ -2270,7 +2270,7 @@ static inline void InternalProcessRemoteFunction
 		if (Ch->bIsReplicatingActor)
 		{
 			FString Error(FString::Printf(TEXT("Attempt to replicate function '%s' on Actor '%s' while it is in the middle of variable replication!"), *Function->GetName(), *Actor->GetName()));
-			debugf(NAME_Error, *Error);
+			debugf(NAME_Error, TEXT("%s"), *Error);
 			appErrorfSlow(*Error);
 			return;
 		}

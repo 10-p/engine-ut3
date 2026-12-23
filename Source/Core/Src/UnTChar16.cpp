@@ -462,12 +462,8 @@ int tc16vsnprintf( char16_t* Dest, size_t Count, const char16_t* Format, va_list
 			continue;
 		}
 
-		case 'n':
-			*va_arg( Args, int* ) = (int)Out.Written;
-			continue;
-
 		default:
-			// not a conversion: printed as it stands
+			// not a conversion: printed as it stands (%n too, which would write to memory)
 			Out.Put( '%' );
 			Out.Put( Conversion );
 			continue;

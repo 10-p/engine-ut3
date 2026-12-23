@@ -892,7 +892,7 @@ UBOOL ULinkerLoad::CreateLoader()
 			FArchive* FileReader = GFileManager->CreateFileReader( *Filename, 0, GError );
 			if( !FileReader )
 			{
-				appThrowf( *FString::Printf(LocalizeSecure(LocalizeError(TEXT("OpenFailed"),TEXT("Core")), *Filename, *GFileManager->GetCurrentDirectory())) );
+				appThrowf( TEXT("%s"), *FString::Printf(LocalizeSecure(LocalizeError(TEXT("OpenFailed"),TEXT("Core")), *Filename, *GFileManager->GetCurrentDirectory())) );
 			}
 
 			BYTE TempHash[20];
@@ -932,7 +932,7 @@ UBOOL ULinkerLoad::CreateLoader()
 			if( Loader->IsError() )
 			{
 				delete Loader;
-				appThrowf( *FString::Printf(LocalizeSecure(LocalizeError(TEXT("OpenFailed"),TEXT("Core")), *Filename, *GFileManager->GetCurrentDirectory())) );
+				appThrowf( TEXT("%s"), *FString::Printf(LocalizeSecure(LocalizeError(TEXT("OpenFailed"),TEXT("Core")), *Filename, *GFileManager->GetCurrentDirectory())) );
 			}
 		}
 		check( Loader );
@@ -2154,7 +2154,7 @@ UBOOL ULinkerLoad::VerifyImportInner(INT ImportIndex, FString& WarningSuffix)
 			}
 			else
 			{
-				appThrowf( Error );
+				appThrowf( TEXT("%s"), Error );
 			}
 		}
 #endif
@@ -3755,7 +3755,7 @@ ULinkerSave::ULinkerSave( UPackage* InParent, const TCHAR* InFilename, UBOOL bFo
 	Saver = GFileManager->CreateFileWriter( InFilename, 0, GThrow );
 	if( !Saver )
 	{
-		appThrowf( *FString::Printf(LocalizeSecure(LocalizeError(TEXT("OpenFailed"),TEXT("Core")), InFilename, *GFileManager->GetCurrentDirectory())) );
+		appThrowf( TEXT("%s"), *FString::Printf(LocalizeSecure(LocalizeError(TEXT("OpenFailed"),TEXT("Core")), InFilename, *GFileManager->GetCurrentDirectory())) );
 	}
 
 	// Set main summary info.
