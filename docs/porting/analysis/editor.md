@@ -63,6 +63,11 @@ comes through a hook UnrealEd registers (`GSDL2NativeParentWindow`). Three thing
   at the widget's `unrealize` and put back at its `realize`.
 - A child viewport never has the window system's keyboard focus (the toolkit's top window keeps it): it takes
   keys while the pointer is over it or while it holds the mouse.
+- A view holds the mouse from its first button down to its last one up, as `WinViewport` does: the linked-object
+  graphs (materials, Kismet, Cascade) pan only then (`HasMouseCapture`).
+- wxWidgets 3 takes a window's size at creation for its least size, which 2.8 did not: the main views' splitters give
+  it up (`NewSplitter`), or the middle sash stays where it is and a maximised view covers half the frame. In a page
+  the views keep their shares of the frame at every size of the page.
 
 On a Wayland desktop both the toolkit and SDL go through the X server (`GDK_BACKEND=x11`, `SDL_VIDEODRIVER=x11`,
 set by the launcher in editor mode).
@@ -152,7 +157,8 @@ set by the launcher in editor mode).
     Windows and GTK give it: down, up, double click, up. The views take theirs from SDL's events, as before.
   - The file dialog (the toolkit's own): an Enter its name box takes does not press OK as well (wxUniversal's text
     control passed every Enter on to the default button, as the native ports do only with one nobody took); OK on a
-    folder enters it, as the native dialogs do, and a folder entered from the name box leaves the box empty.
+    folder enters it, as the native dialogs do, and a folder entered from the name box leaves the box empty. In every
+    text box Ctrl+A takes all of the text and Ctrl+Y redoes (Ctrl+A was wxUniversal's redo).
   - The page's launcher gives its URL first and the editor's switch after it (the target's `editor`
     engine options); the editor's page build puts "editor" first again, with the URL's map.
   - The views: a window's handle is the window itself in the port (it was NULL), so a view keeps its parent. The
@@ -161,14 +167,33 @@ set by the launcher in editor mode).
     clips the canvas to what of the views no toolkit window above them covers (`tools/web/editor-shell.js`: the
     editor tells it each view's place and the toolkit's page window the view lies in). The canvas keeps nothing from
     one frame to the next, so each view keeps its last frame in a texture of its own and every present shows them
-    all. The pointer: the clip leaves the toolkit's bars and windows the pointer; a press on a view gives that view
-    the canvas's SDL window, which has the pointer and the keys, and a press keeps the pointer on the canvas until
-    it is let go.
+    all, in the order their windows lie in (`GRHIPageViewStack`): a floating window's view covers the main frame's.
+    A window that is moved or brought up costs one view's drawing, not every view's; a view that is gone is taken off
+    the page at once. The pointer: the clip leaves the
+    toolkit's bars and windows the pointer; a press on a view (the topmost one there) gives that view the canvas's
+    SDL window, which has the pointer and the keys, brings its window up and takes the toolkit's focus, and a press
+    keeps the pointer on the canvas it began on, the engine's or the toolkit's, until it is let go: a window's edge or
+    a sash is dragged across the views. The wheel is the view's under the pointer. Every key reaches
+    both the toolkit and SDL: a view leaves the keys to the toolkit while one of its controls has the focus.
+  - The order the toolkit's windows lie in is its list `wxTopLevelWindows`, the main frame first and the topmost last:
+    raising a window, showing one and pressing one move it (with the windows it owns) to the end; the page's
+    z-indices are given in that order, and the search for the window under the pointer and the views' stacking read
+    the list. A frame or dialog with `wxRESIZE_BORDER` is sized by its left, right and bottom edges and its lower
+    corners, once a frame, and keeps its pixels until it is drawn again. While a modal dialog is open the views take
+    no pointer.
+  - A control on a tool bar is moved to its place when the bar is laid out: wxUniversal moved it while drawing the
+    bar, after skipping every tool without a bitmap, so controls stayed in the bar's corner, one over the other. The
+    toolkit places a frame's menu, tool and status bars at every size, whatever size handler the frame has (UnrealEd's
+    frames have their own, which kept wxUniversal's from placing them). A menu bar attached again to the frame it was in
+    is its child again (the browsers' container changes menus with its pages), and Escape in a menu lets the bar go
+    of the mouse.
+  - Painting: the toolkit paints between events; a long task (a map load) paints through `wxWindow::Update()`, at most
+    every 50 ms, which the progress dialog calls when its text or its bar changes. A window draws inside its own
+    visible part, and the captions of docked panes at their panes.
   - What the port lacked or did otherwise, patched by the toolkit script: `wxBitmap::LoadFile` (GTK's, through
-    `wxImage`), the installed headers and library names. UnrealEd's side for wxUniversal: the editor frame lays its
-    bars out itself (its size handler replaces the frame's own), the file dialog gets the system's folder (the
-    engine's `..\UTGame\...` through the Unix path lookup), the view windows' size handler waits for their
-    viewport.
+    `wxImage`), the installed headers and library names. UnrealEd's side for wxUniversal: the file dialog gets the
+    system's folder (the engine's `..\UTGame\...` through the Unix path lookup), the view windows' size handler waits
+    for their viewport.
 - The maps it opens: the first word after `editor` on the command line, with or without `.ut3`, or File > Open. A
   package is looked up by name in the cooked game's folders and, as in the game, in the mods' and map packs'
   (`UTGame/Published/CookedPC`, a conversion's `Published`): the editor's Init scans them
@@ -191,17 +216,20 @@ set by the launcher in editor mode).
 - Wireframe: OpenGL ES (WebGL) has no polygon mode, and a wireframe draw of triangles came out filled (the top,
   front and side views). The renderer draws such a draw as the triangles' edges: a line list made once from the
   triangles' indices (read back from the card) and kept with the index buffer until it is written again; draws with
-  no index buffer use a line list of the vertices in order.
+  no index buffer use a line list of the vertices in order. The read-back is WebGL 2's `getBufferSubData`, linked by
+  name: Emscripten's table of function names, where the renderer finds the rest, does not have it.
+- Shaders: the editor loads the shipped shader cache at its start, as the game does once a player's package is there
+  (`LoadShippedShaderCache`), and compiles only what neither it nor retail's cache has. Its draws wait for the
+  driver's programs, on Linux too: the game leaves out a draw whose program is not ready and has it a frame later,
+  and a view that is not realtime has no later frame (black views and thumbnails).
 - Scrolling: wxUniversal scrolls a window by copying its pixels, and the port's copy read from the top-level
   window's corner instead of the window's place (the Generic Browser's trail of copies of itself); the copy is
   corrected, and in a page a scrolled window is drawn again rather than copied.
 - A view that shares the canvas draws over its own last frame (black before its first), as a viewport draws over
   its own back buffer on Direct3D: the renderer's one back buffer holds whichever view drew last, and a view that
   draws only part of its area (the Generic Browser between its thumbnails) showed another view's picture there.
-- Left as it stands (the owner, 18 Nov: an experiment, not a way to work), with these open: the Generic Browser's
-  background texture draws nothing in a page (on Linux it is the dark grey behind the thumbnails), so its first
-  frame, taken while the map loads, stays behind them; the browsers' container shows no menu bar of its own (its
-  room is kept, its items are never drawn); memory is not tried; Play from here starts at the map's own start.
+- Left as it stands (the owner, 18 Nov: an experiment, not a way to work), with these open: memory is not tried; Play
+  from here starts at the map's own start.
 
 ## Open in the editor
 

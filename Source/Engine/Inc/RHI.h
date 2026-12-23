@@ -613,6 +613,8 @@ extern UBOOL GRendererOwnsFullscreen;
  * whole canvas (the game's), or none while there is nothing to show it in. Set by the client that places the views.
  */
 extern UBOOL (*GRHIPageViewRect)(void* WindowHandle,INT& OutX,INT& OutY,INT& OutSizeX,INT& OutSizeY);
+/** Of those viewports, the one that lies over another has the higher number. Set with GRHIPageViewRect. */
+extern INT (*GRHIPageViewStack)(void* WindowHandle);
 /** Where a frame goes in a window of another size: as large as fits, in its own shape, in the middle. */
 extern void RHIFitFrameInWindow(INT FrameSizeX,INT FrameSizeY,INT WindowSizeX,INT WindowSizeY,INT& OutX,INT& OutY,INT& OutSizeX,INT& OutSizeY);
 

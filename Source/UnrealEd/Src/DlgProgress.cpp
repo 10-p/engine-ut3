@@ -98,6 +98,8 @@ void WxDlgProgress::SetStatusText( const TCHAR* InStatusText )
 	if( bLabelChanged )
 	{
 		StatusText->SetLabel( *TimeAndStatus );
+		// (a toolkit that paints from its event loop, which a slow task holds up)
+		Update();
 	}
 }
 
@@ -114,7 +116,11 @@ void WxDlgProgress::SetProgressPercent( INT ProgressNumerator, INT ProgressDenom
 		Progress->SetRange(ProgressDenominator);
 	}
 	
-	Progress->SetValue(ProgressNumerator);
+	if(Progress->GetValue() != ProgressNumerator)
+	{
+		Progress->SetValue(ProgressNumerator);
+		Update();
+	}
 }
 
 /**

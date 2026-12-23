@@ -683,7 +683,7 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		{
 			return Program;
 		}
-		if( bParallelShaderCompile && !Program->bPendingComplete && !GRHIDrawingOnce )
+		if( bParallelShaderCompile && !Program->bPendingComplete && !IsDrawnOnce() )
 		{
 			// The draws that want the pair are left out until the driver says it is complete; that is asked, and the
 			// program finished, at the start of a frame (FinishWantedPrograms). A picture drawn once waits for it.
@@ -768,9 +768,9 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		// it is compiled for the pair.
 		// A pair that is first met in a draw: where the driver says without waiting when a program is ready, the
 		// draw asks for it like one linked ahead and goes without it until then (a frame held up is worse), unless
-		// the picture is drawn once (GRHIDrawingOnce); where it cannot say, so does one met once the frame has
+		// the picture is drawn once (IsDrawnOnce); where it cannot say, so does one met once the frame has
 		// taken its new programs, finished by its draw in a later frame.
-		const UBOOL bDrawLater = !bAhead && !GRHIDrawingOnce && (bParallelShaderCompile || NewProgramsHeldBack());
+		const UBOOL bDrawLater = !bAhead && !IsDrawnOnce() && (bParallelShaderCompile || NewProgramsHeldBack());
 		if( !PixelShader->Shader )
 		{
 			PixelShader->Shader = CompileShader(PixelShader,0,!bAhead && !bDrawLater);

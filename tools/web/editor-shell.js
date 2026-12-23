@@ -106,12 +106,13 @@ if (typeof document !== 'undefined' && typeof importScripts === 'undefined') {
       window.requestAnimationFrame(clip);
     };
     window.requestAnimationFrame(clip);
-    // A button pressed on the canvas keeps the pointer there until it is let go (a drag that leaves the view).
+    // A button pressed on either canvas keeps the pointer there until it is let go: a drag that leaves the view, or
+    // one of the toolkit's (a window's edge, a splitter, a scroll bar) that crosses a view.
     document.addEventListener('pointerdown', function (event) {
-      var canvas = document.getElementById('canvas');
-      if (event.target === canvas && canvas.setPointerCapture) {
+      var pressed = event.target;
+      if (pressed && (pressed.id === 'canvas' || pressed.id === 'wx-canvas') && pressed.setPointerCapture) {
         try {
-          canvas.setPointerCapture(event.pointerId);
+          pressed.setPointerCapture(event.pointerId);
         } catch (e) {}
       }
     }, true);
