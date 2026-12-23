@@ -5238,11 +5238,8 @@ lzo_callback_t GLZOCallbacks =
 #define LZO_STANDARD_COMPRESS	lzopro_lzo1x_1_14_compress
 #define LZO_SPEED_COMPRESS		lzopro_lzo1x_1_08_compress
 #define LZO_SIZE_COMPRESS(in, in_len, out, out_len, wrkmem) lzopro_lzo1x_99_compress(in, in_len, out, out_len, &GLZOCallbacks, 10);
-#if __WIN32__
+// (the one that stops at both buffers' ends)
 #define LZO_DECOMPRESS			lzopro_lzo1x_decompress_safe
-#else
-#define LZO_DECOMPRESS			lzopro_lzo1x_decompress
-#endif
 
 /** Critical section used to serialize access to working memory. */
 static FCriticalSection LZOCriticalSection;

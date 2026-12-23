@@ -291,7 +291,7 @@ public:
 	/** returns the number of net objects in the specified generation */
 	FORCEINLINE INT GetNetObjectCount(INT Generation)
 	{
-		return (Generation < GenerationNetObjectCount.Num()) ? GenerationNetObjectCount(Generation) : 0;
+		return (Generation >= 0 && Generation < GenerationNetObjectCount.Num()) ? GenerationNetObjectCount(Generation) : 0;
 	}
 	/** returns a reference to GenerationNetObjectCount */
 	FORCEINLINE const TArray<INT>& GetGenerationNetObjectCount()

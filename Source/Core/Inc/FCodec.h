@@ -77,8 +77,8 @@ public:
 		{
 			INT First, Last;
 			In << DecompressLength << First << Last;
-			check(DecompressLength<=MAX_BUFFER_SIZE+1);
-			check(DecompressLength<=In.TotalSize()-In.Tell());
+			if( DecompressLength<0 || DecompressLength>MAX_BUFFER_SIZE || DecompressLength>=In.TotalSize()-In.Tell() || First<0 || First>DecompressLength )
+				return 0;	// not a block of this format
 			In.Serialize( &DecompressBuffer(0), ++DecompressLength );
 			for( i=0; i<257; i++ )
 				DecompressCount[ i ]=0;
@@ -152,7 +152,8 @@ public:
 			else if( ++Count==RLE_LEAD )
 			{
 				In << C;
-				check(C>=2);
+				if( C<2 )
+					return 0;	// not a run
 				while( C-->RLE_LEAD )
 					Out << B;
 				Count = 0;
@@ -203,15 +204,15 @@ private:
 				Writer << B;
 			}
 		}
-		void ReadTable( FBitReader& Reader )
+		void ReadTable( FBitReader& Reader, INT Depth=0 )
 		{
-			if( Reader.ReadBit() )
+			if( Depth<256 && Reader.ReadBit() )	// a table of 256 characters is no deeper
 			{
 				Child.Add( 2 );
 				for( INT i=0; i<Child.Num(); i++ )
 				{
 					Child( i ) = new FHuffman( -1 );
-					Child( i )->ReadTable( Reader );
+					Child( i )->ReadTable( Reader, Depth+1 );
 				}
 			}
 			else Ch = Arctor<BYTE>( Reader );
@@ -297,7 +298,8 @@ public:
 		Root.ReadTable( Reader );
 		while( Total-- > 0 )
 		{
-			check(!Reader.AtEnd());
+			if( Reader.AtEnd() )
+				return 0;
 			FHuffman* Node = &Root;
 			while( Node->Ch==-1 )
 				Node = Node->Child( Reader.ReadBit() );

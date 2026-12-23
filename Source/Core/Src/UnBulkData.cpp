@@ -608,6 +608,12 @@ void FUntypedBulkData::Serialize( FArchive& Ar, UObject* Owner, INT Idx )
 			// Offset in file.
 			Ar << BulkDataOffsetInFile;
 
+			// (a count of elements whose size in bytes a counter can hold)
+			if( ElementCount < 0 || (GetElementSize() > 0 && ElementCount > MAXINT / GetElementSize()) )
+			{
+				appErrorf( TEXT("Detected data corruption: %i elements of bulk data for %s"), ElementCount, Owner ? *Owner->GetFullName() : TEXT("None") );
+			}
+
 			// Skip serialization of bulk data if it's stored in a separate file
 			if( !(BulkDataFlags & BULKDATA_StoreInSeparateFile) )					
 			{

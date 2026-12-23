@@ -256,6 +256,10 @@ FArchive& operator<<( FArchive& Ar, FPackageFileSummary& Sum )
 
 		INT GenerationCount = Sum.Generations.Num();
 		Ar << Sum.Guid << GenerationCount;
+		if( Ar.IsLoading() && !Ar.CheckCount( GenerationCount ) )
+		{
+			return Ar;
+		}
 		if( Ar.IsLoading() && GenerationCount > 0 )
 		{
 			Sum.Generations = TArray<FGenerationInfo>( GenerationCount );
@@ -973,6 +977,95 @@ UBOOL ULinkerLoad::CreateLoader()
 	return bExecuteNextStep && !IsTimeLimitExceeded( TEXT("creating loader") );
 }
 
+/** Whether a table of the package summary lies in the file; an entry takes at least four bytes. */
+static UBOOL TableInFile( INT Count, INT Offset, INT FileSize )
+{
+	return Count==0 || (Count>0 && Offset>=0 && Offset<=FileSize && Count<=(FileSize-Offset)/4);
+}
+
+/** Whether the compressed chunks begin with the tables, follow each other and lie in the file. */
+static UBOOL ChunksValid( const TArray<FCompressedChunk>& Chunks, INT TablesOffset, INT FileSize )
+{
+	if( Chunks.Num() == 0 || Chunks(0).UncompressedOffset > TablesOffset )
+	{
+		return FALSE;
+	}
+	INT Uncompressed = Chunks(0).UncompressedOffset;
+	for( INT i=0; i<Chunks.Num(); i++ )
+	{
+		const FCompressedChunk& Chunk = Chunks(i);
+		if( Chunk.UncompressedOffset != Uncompressed || Uncompressed < 0 || Chunk.UncompressedSize <= 0 || Chunk.UncompressedSize > MAXINT-Uncompressed
+		||	Chunk.CompressedOffset < 0 || Chunk.CompressedOffset > FileSize || Chunk.CompressedSize <= 0 || Chunk.CompressedSize > FileSize-Chunk.CompressedOffset )
+		{
+			return FALSE;
+		}
+		Uncompressed += Chunk.UncompressedSize;
+	}
+	return TRUE;
+}
+
+/** Whether the number of net objects of each generation is one a package can have. */
+#define MAX_NET_OBJECTS (1 << 20)
+static UBOOL NetObjectCountsValid( const TArray<INT>& Counts )
+{
+	for( INT i=0; i<Counts.Num(); i++ )
+	{
+		if( Counts(i) < 0 || Counts(i) > MAX_NET_OBJECTS )
+		{
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+/** Whether the import and export entries refer to entries that exist, end at a top-level one, have a class for a class, and their data in the file. */
+static UBOOL EntriesValid( const TArray<FObjectImport>& Imports, const TArray<FObjectExport>& Exports, INT FileSize )
+{
+	#define VALID_INDEX(Index) ((Index)>=-Imports.Num() && (Index)<=Exports.Num())
+	const INT NumEntries = Imports.Num() + Exports.Num();
+	for( INT i=0; i<Imports.Num(); i++ )
+	{
+		if( !VALID_INDEX(Imports(i).OuterIndex) )
+		{
+			return FALSE;
+		}
+	}
+	for( INT i=0; i<Exports.Num(); i++ )
+	{
+		const FObjectExport& Export = Exports(i);
+		if
+		(	!VALID_INDEX(Export.ClassIndex) || !VALID_INDEX(Export.SuperIndex) || !VALID_INDEX(Export.OuterIndex) || !VALID_INDEX(Export.ArchetypeIndex)
+		||	Export.SerialSize<0 || (Export.SerialSize>0 && (Export.SerialOffset<0 || Export.SerialOffset>FileSize-Export.SerialSize))
+		||	(Export.ClassIndex>0 && Exports(Export.ClassIndex-1).ClassIndex!=UCLASS_INDEX)
+		||	!NetObjectCountsValid( Export.GenerationNetObjectCount ) )
+		{
+			return FALSE;
+		}
+	}
+	// (an import's outer may be an export in a cooked package, and an export's an import)
+	for( INT i=-Imports.Num(); i<=Exports.Num(); i++ )
+	{
+		INT Steps = 0;
+		for( INT Outer=i; Outer!=0; Outer = Outer>0 ? Exports(Outer-1).OuterIndex : Imports(-Outer-1).OuterIndex )
+		{
+			if( ++Steps > NumEntries )
+			{
+				return FALSE;
+			}
+		}
+		Steps = 0;
+		for( INT Super=i; Super>0; Super=Exports(Super-1).SuperIndex )
+		{
+			if( ++Steps > NumEntries )
+			{
+				return FALSE;
+			}
+		}
+	}
+	return TRUE;
+	#undef VALID_INDEX
+}
+
 /**
  * Serializes the package file summary.
  */
@@ -982,6 +1075,18 @@ UBOOL ULinkerLoad::SerializePackageFileSummary()
 	{
 		// Read summary from file.
 		*this << Summary;
+
+		// What it says of the file must fit the file.
+		TArray<INT> NetObjectCounts;
+		for( INT i=0; i<Summary.Generations.Num(); i++ )
+		{
+			NetObjectCounts.AddItem( Summary.Generations(i).NetObjectCount );
+		}
+		if( IsError() || Loader->IsError() || Summary.Tag != PACKAGE_FILE_TAG || !NetObjectCountsValid( NetObjectCounts )
+		||	((Summary.PackageFlags & PKG_StoreCompressed) && !ChunksValid( Summary.CompressedChunks, Summary.NameOffset, Loader->TotalSize() )) )
+		{
+			appThrowf( LocalizeSecure(LocalizeError(TEXT("BinaryFormat"),TEXT("Core")), *Filename) );
+		}
 
 #if CONSOLE
 		checkf((Summary.PackageFlags&PKG_ContainsDebugInfo)==0, TEXT("%s contains debug script!  Recompile scripts in Release mode and recook."), *LinkerRoot->GetName());
@@ -1115,6 +1220,16 @@ UBOOL ULinkerLoad::SerializePackageFileSummary()
 			appErrorf( LocalizeSecure(LocalizeError(TEXT("CookedPackagedVersionOlderThanEnginePackageFileCookedContentVersion"),TEXT("Core")), *Filename, GPackageFileCookedContentVersion, Summary.GetCookedContentVersion()) );
  		}
 #endif // CONSOLE
+
+		// The tables must lie in the file.
+		if
+		(	!TableInFile( Summary.NameCount,   Summary.NameOffset,   Loader->TotalSize() )
+		||	!TableInFile( Summary.ImportCount, Summary.ImportOffset, Loader->TotalSize() )
+		||	!TableInFile( Summary.ExportCount, Summary.ExportOffset, Loader->TotalSize() )
+		||	Summary.TotalHeaderSize < 0 || Summary.TotalHeaderSize > Loader->TotalSize() )
+		{
+			appThrowf( LocalizeSecure(LocalizeError(TEXT("BinaryFormat"),TEXT("Core")), *Filename) );
+		}
 
 		// Slack everything according to summary.
 		ImportMap   .Empty( Summary.ImportCount   );
@@ -1260,6 +1375,16 @@ UBOOL ULinkerLoad::SerializeExportMap()
 		FObjectExport* Export = new(ExportMap)FObjectExport;
 		*this << *Export;
 		ExportMapIndex++;
+	}
+
+	// Their entries must point into the tables and the file.
+	if( ExportMapIndex == Summary.ExportCount && !bHasCheckedEntries )
+	{
+		if( IsError() || Loader->IsError() || !EntriesValid( ImportMap, ExportMap, Loader->TotalSize() ) )
+		{
+			appThrowf( LocalizeSecure(LocalizeError(TEXT("BinaryFormat"),TEXT("Core")), *Filename) );
+		}
+		bHasCheckedEntries = TRUE;
 	}
 	
 	// Return whether we finished this step and it's safe to start with the next.
@@ -3092,7 +3217,7 @@ UObject* ULinkerLoad::CreateExport( INT Index )
 
 				if ( Export.SuperIndex != NULLSUPER_INDEX )
 				{
-					((UStruct*)Export._Object)->SuperField = (UStruct*)IndexToObject( Export.SuperIndex );
+					((UStruct*)Export._Object)->SuperField = Cast<UStruct>( IndexToObject( Export.SuperIndex ) );
 				}
 
 				// If it's a class, bind it to C++.

@@ -98,7 +98,7 @@ void FArchiveFileReaderUnix::Serialize( void* V, INT Length )
 	while( Length>0 )
 	{
 		INT Copy = Min( Length, BufferBase+BufferCount-Pos );
-		if( Copy==0 )
+		if( Copy<=0 )
 		{
 			if( Length >= ARRAY_COUNT(Buffer) )
 			{

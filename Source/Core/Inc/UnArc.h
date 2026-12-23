@@ -162,7 +162,7 @@ public:
 	 * support. The data is saved in a way compatible with FIOSystem::LoadCompressedData.
 	 *
 	 * @param	V		Data pointer to serialize data from/ to
-	 * @param	Length	Length of source data if we're saving, unused otherwise
+	 * @param	Length	Length of source data if we're saving, size of the destination if we're loading
 	 * @param	Flags	Flags to control what method to use for [de]compression and optionally control memory vs speed when compressing
 	 * @param	bTreatBufferAsFileReader TRUE if V is actually an FArchive, which is used when saving to read data - helps to avoid single huge allocations of source data
 	 */

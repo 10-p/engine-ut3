@@ -936,6 +936,10 @@ void UStruct::Serialize( FArchive& Ar )
 		}
 		//@}
 
+		if ( !Ar.CheckCount( ScriptSize ) )
+		{
+			appErrorf( TEXT("Script serialization mismatch: Got %i, expected %i"), ScriptSize, Ar.TotalSize() );
+		}
 		Script.Empty( ScriptSize );
 		Script.Add( ScriptSize );
 	}
@@ -1039,7 +1043,12 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 {
 	EExprToken Expr=(EExprToken)0;
 	
-	#define XFER(T) {Ar << *(T*)&Script(iCode); iCode += sizeof(T); }
+	#define CHECK_CODE(Size) \
+	if( iCode+(INT)(Size) > Script.Num() ) \
+	{ \
+		appErrorf( TEXT("Script serialization mismatch: Got %i, expected %i"), iCode+(INT)(Size), Script.Num() ); \
+	}
+	#define XFER(T) {CHECK_CODE(sizeof(T)) Ar << *(T*)&Script(iCode); iCode += sizeof(T); }
 
 //@script patcher: FNames are two ints so we need to serialize out two of them when patching and not try to get the actual FName.
 #if SUPPORTS_SCRIPTPATCH_CREATION
@@ -1066,6 +1075,7 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 	{ \
    	    T AlignedPtr = NULL; \
 		DWORD TempCode; \
+		CHECK_CODE(sizeof(DWORD)) \
         if (!Ar.IsLoading()) \
 		{ \
 			appMemcpy( &TempCode, &Script(iCode), sizeof(DWORD) ); \
@@ -1088,6 +1098,7 @@ EExprToken UStruct::SerializeExpr( INT& iCode, FArchive& Ar )
 	{ \
    	    T AlignedPtr = NULL; \
 		DWORD TempCode; \
+		CHECK_CODE(sizeof(DWORD)) \
         if (!Ar.IsLoading()) \
 		{ \
 			appMemcpy( &TempCode, &Script(iCode), sizeof(DWORD) ); \

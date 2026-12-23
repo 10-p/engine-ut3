@@ -778,6 +778,9 @@ private:
 	TMap<INT,FEnumPatchData*> EnumsToPatch;
 	//@}
 
+	/** Whether we already checked that the import and export entries refer to what exists. */
+	UBOOL					bHasCheckedEntries;
+
 	/**
 	 * Helper struct to keep track of background file reads
 	 */
