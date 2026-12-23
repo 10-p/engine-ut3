@@ -466,7 +466,7 @@ UObject* UPackageMap::IndexToObject( INT InIndex, UBOOL bLoad )
 							UBOOL bWasAsyncLoading = IsAsyncLoading();
 							UObject::BeginLoad();
 							ULinkerLoad* Linker = GetPackageLinker(NULL, *Info.PackageName.ToString(), LOAD_None, NULL, &Info.Guid);
-							Result = (Linker != NULL) ? Result = Linker->CreateExport(InIndex) : NULL;
+							Result = (Linker != NULL && Linker->ExportMap.IsValidIndex(InIndex)) ? Linker->CreateExport(InIndex) : NULL;
 							if (bWasAsyncLoading && Result != NULL)
 							{
 								debugf(NAME_Warning, TEXT("Flushed async loading to load replicated reference to '%s'"), *Result->GetFullName());

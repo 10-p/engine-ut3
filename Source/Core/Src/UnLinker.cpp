@@ -1004,8 +1004,10 @@ static UBOOL ChunksValid( const TArray<FCompressedChunk>& Chunks, INT TablesOffs
 	return TRUE;
 }
 
-/** Whether the number of net objects of each generation is one a package can have. */
+/** More net objects than a package has: the largest shipped ones have some 134,000. */
 #define MAX_NET_OBJECTS (1 << 20)
+
+/** Whether the number of net objects of each generation is one a package can have. */
 static UBOOL NetObjectCountsValid( const TArray<INT>& Counts )
 {
 	for( INT i=0; i<Counts.Num(); i++ )

@@ -1108,6 +1108,11 @@ void UComponent::PreSerialize(FArchive& Ar)
 	// load or save the pointer to the template (via class and name of sub object)
 	//@fixme components - this should no longer be necessary
 	Ar << TemplateOwnerClass;
+	if( Ar.IsLoading() && TemplateOwnerClass != NULL && !((UObject*)TemplateOwnerClass)->IsA(UClass::StaticClass()) )
+	{
+		// (a damaged package names something that is no class)
+		TemplateOwnerClass = NULL;
+	}
 
 	// serialize the TemplateName if this component is a subobject of a class default object
 	// or this isn't a persistent array or we're duplicating an object
