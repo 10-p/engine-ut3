@@ -9346,8 +9346,7 @@ The rules are BUILD.md's ("On a network"). Found on the way:
 - Every build uncompresses LZO data with the library's bounded routine, as Windows' did.
 - The error text of a host name that does not resolve is reached through a whole pointer on 64-bit builds
   (`FResolveInfo::Dispose`).
-- With an empty `CachePath` and `CacheExt` the cleaning of the cache at start matches every file of the program's folder:
-  both are settings, so `ClearConfig` is held to the same list as `SaveConfig`.
+- The cache's folder and file type are settings, so `ClearConfig` is held to the same list as `SaveConfig`.
 - A package from the download cache is known by its path as well as by its name (32 hexadecimal digits, or Windows'
   short form of them): the cache's folder is a setting, and a path can be written in many ways (`appNotePackageOpened`).
 - The page has no voice channel: `UNetConnection::InitConnection` makes one for the UDP driver's connections only.
