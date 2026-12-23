@@ -14,6 +14,7 @@
 #include "EngineAnimClasses.h"
 #include "BusyCursor.h"
 #include "DlgGenericComboEntry.h"
+#include "DownloadableContent.h"
 
 /**
  * Initialize the engine.
@@ -21,6 +22,12 @@
 void UUnrealEdEngine::Init()
 {
 	Super::Init();
+
+	if( !GIsUCC )
+	{
+		// the community maps and mods (the Published folder), as the game's Init finds them
+		GPlatformDownloadableContent->FindDownloadableContent();
+	}
 
 	if( !GIsUCCMake )
 	{
