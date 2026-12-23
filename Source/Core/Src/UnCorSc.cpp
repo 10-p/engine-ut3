@@ -584,6 +584,20 @@ void UObject::execArrayElement( FFrame& Stack, RESULT_DECL )
 }
 IMPLEMENT_FUNCTION( UObject, EX_ArrayElement, execArrayElement );
 
+/** The most memory a script's array grows to: an index or a count past it is a mistake, or another machine's. */
+#define MAX_SCRIPT_ARRAY_BYTES (64 * 1024 * 1024)
+
+/** Whether an array may grow to NewNum elements; the log says when not. */
+static UBOOL CanGrowArray( FFrame& Stack, UArrayProperty* ArrayProp, INT NewNum )
+{
+	if( NewNum >= 0 && (QWORD)NewNum * (QWORD)ArrayProp->Inner->ElementSize <= (QWORD)MAX_SCRIPT_ARRAY_BYTES )
+	{
+		return TRUE;
+	}
+	Stack.Logf( NAME_Error, TEXT("Array '%s' cannot grow to %i elements"), *ArrayProp->GetName(), NewNum );
+	return FALSE;
+}
+
 void UObject::execDynArrayElement( FFrame& Stack, RESULT_DECL )
 {
 	// Get array index expression.
@@ -621,6 +635,13 @@ void UObject::execDynArrayElement( FFrame& Stack, RESULT_DECL )
 					appMemzero( Result, ArrayProp->Inner->ElementSize );
 				}
 
+				return;
+			}
+
+			else if( !CanGrowArray( Stack, ArrayProp, Index+1 ) )
+			{
+				GPropAddr = 0;
+				GPropObject = NULL;
 				return;
 			}
 
@@ -696,6 +717,10 @@ void UObject::execDynArrayInsert( FFrame& Stack, RESULT_DECL )
 			Stack.Logf( TEXT("Attempt to insert %i elements at %i an %i-element array '%s'"), Count, Index, Array->Num(), *ArrayProperty->GetName() );
 			Index = Clamp(Index, 0,Array->Num());
 		}
+		if ( !CanGrowArray( Stack, ArrayProperty, Array->Num()+Count ) )
+		{
+			return;
+		}
 		Array->InsertZeroed( Index, Count, ArrayProperty->Inner->ElementSize, DEFAULT_ALIGNMENT);
 
 		// if this is an array of structs, and the struct has defaults, propagate those now
@@ -727,6 +752,10 @@ void UObject::execDynArrayAdd( FFrame& Stack, RESULT_DECL )
 		if ( Count < 0 )
 		{
 			Stack.Logf( TEXT("Attempt to add a negative number of elements '%s'"), *ArrayProperty->GetName() );
+			return;
+		}
+		if ( !CanGrowArray( Stack, ArrayProperty, Array->Num()+Count ) )
+		{
 			return;
 		}
 		INT Index = Array->AddZeroed( Count, ArrayProperty->Inner->ElementSize, DEFAULT_ALIGNMENT);
@@ -1465,7 +1494,12 @@ void UObject::execLet( FFrame& Stack, RESULT_DECL )
 		UArrayProperty* ArrayProp = (UArrayProperty*)GProperty;
 		INT NewSize = 0;
 		Stack.Step( Stack.Object, &NewSize); // Evaluate expression into variable.
-		if (NewSize > Array->Num())
+		NewSize = Max( NewSize, 0 );
+		if (NewSize > Array->Num() && !CanGrowArray( Stack, ArrayProp, NewSize ))
+		{
+			// (the length stays)
+		}
+		else if (NewSize > Array->Num())
 		{
 			INT OldSize = Array->Num();
 			INT Count = NewSize - OldSize;

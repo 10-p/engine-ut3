@@ -872,7 +872,8 @@ void AActor::PostNetReceiveBase(AActor* NewBase)
 			GWorld->FarMoveActor( this, Base->Location + SavedRelativeLocation, 0, 1, 1 );
 			RelativeLocation = SavedRelativeLocation;
 		}
-		if ( bBaseChanged || (RelativeRotation != SavedRelativeRotation) )
+		// (a move can take the base away)
+		if ( Base && (bBaseChanged || (RelativeRotation != SavedRelativeRotation)) )
 		{
 			FCheckResult Hit;
 			FRotator NewRotation = (FRotationMatrix(SavedRelativeRotation) * FRotationMatrix(Base->Rotation)).Rotator();
@@ -975,7 +976,7 @@ void APawn::PostNetReceiveLocation()
 	if( Role == ROLE_SimulatedProxy )
 	{
 		FCheckResult Hit(1.f);
-		if ( GWorld->EncroachingWorldGeometry(Hit,SavedLocation+CollisionComponent->Translation,GetCylinderExtent()) )
+		if ( CollisionComponent && GWorld->EncroachingWorldGeometry(Hit,SavedLocation+CollisionComponent->Translation,GetCylinderExtent()) )
 		{
 			APawn* DefaultPawn = (APawn*)(GetClass()->GetDefaultActor());
 

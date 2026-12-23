@@ -334,7 +334,7 @@ void AUTVehicle_TrackTurretBase::PostNetReceiveBase(AActor* NewBase)
 {
 	Super::PostNetReceiveBase(NewBase);
 
-	if (NewBase != NULL)
+	if (NewBase != NULL && Base != NULL)
 	{
 		RelativeLocation = FVector(0,0,0);
 		RelativeRotation = FRotator(0,0,0);

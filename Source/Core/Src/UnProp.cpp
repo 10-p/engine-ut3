@@ -1354,9 +1354,18 @@ void UFloatProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes,
 {
 	Ar << *(FLOAT*)Value;
 }
+/** A number on its way over the network: what comes in and is none, or is past 2^63, is 0. */
+static void NetSerializeFloat( FArchive& Ar, FLOAT& Value )
+{
+	Ar << Value;
+	if( Ar.IsLoading() && (*(DWORD*)&Value & 0x7fffffff) >= 0x5f000000 )
+	{
+		Value = 0.f;
+	}
+}
 UBOOL UFloatProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const
 {
-	Ar << *(FLOAT*)Data;
+	NetSerializeFloat( Ar, *(FLOAT*)Data );
 	return 1;
 }
 FString UFloatProperty::GetCPPType( FString* ExtendedTypeText/*=NULL*/, DWORD CPPExportFlags/*=0*/ ) const
@@ -3881,7 +3890,9 @@ UBOOL UStructProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* D
 			}
 		}
 
-		Ar << Q.X << Q.Y << Q.Z;
+		NetSerializeFloat( Ar, Q.X );
+		NetSerializeFloat( Ar, Q.Y );
+		NetSerializeFloat( Ar, Q.Z );
 		if ( Ar.IsLoading() )
 		{
 			const FLOAT XYZMagSquared = (Q.X*Q.X + Q.Y*Q.Y + Q.Z*Q.Z);

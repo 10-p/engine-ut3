@@ -377,6 +377,7 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
 - **What comes in is checked.** A length, count or index in a packet, a LAN answer or a package is compared with what
   holds it before memory is taken or written. A server closes the connection that sent a bad one; a client drops it. A
   package whose tables do not fit its file is refused with the normal load error.
+  A number that is none, or past 2^63, comes in as 0, and a script's array grows to 64 MB at most, anywhere.
 - **Joining.** A server takes JOIN after a login it accepted, one login and one file request per channel, four split
   players per connection, and voice from players in the game only.
 - **New connections.** A server on UDP takes 60 new connections per address and minute, then ignores that address until
