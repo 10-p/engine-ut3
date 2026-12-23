@@ -13,7 +13,7 @@
 # web port also wasm-port.patch (what the port lacks for a program on a worker: modal loops, page element names,
 # input and double clicks, menus, scrolling, the file dialog's Enter and OK on folders, 2.8's constructors),
 # wasm-async-drawing.patch, wasm-title-bars.patch and wasm-windows.patch (the order windows lie in, sizing them by
-# their edges, controls on tool bars, a menu bar moved between frames).
+# their edges, a frame's bars and the controls on them, painting in long tasks, Ctrl+A in text boxes).
 # WX_SOURCE_DIR names a source tree to copy instead of fetching one (for the web port: the fork with its bundled
 # libraries in src/png, src/zlib, src/expat, src/jpeg).
 cmake_minimum_required(VERSION 3.24)

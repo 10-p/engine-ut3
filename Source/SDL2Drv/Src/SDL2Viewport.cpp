@@ -361,6 +361,8 @@ void FSDL2Viewport::TakePageCanvas()
 
 /** In a page: the canvas the editor's views share, where it was last put (CSS pixels on the page). */
 static INT GPageCanvasX = -1, GPageCanvasY = -1, GPageCanvasSizeX = -1, GPageCanvasSizeY = -1;
+/** How many views it showed then: one that is gone leaves no other sign. */
+static INT GPageViewsShown = 0;
 
 void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 {
@@ -372,6 +374,7 @@ void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 	static const UBOOL bTracePageChildren = ParseParam(appCmdLine(),TEXT("childtrace"));
 	// Where each view is on the page now (a hidden view has no place), and the box around them all.
 	UBOOL bMoved = FALSE;
+	INT ViewsShown = 0;
 	INT MinX = MAXINT, MinY = MAXINT, MaxX = -MAXINT, MaxY = -MAXINT;
 	for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
 	{
@@ -408,7 +411,13 @@ void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 			MinY = Min( MinY, Y );
 			MaxX = Max( MaxX, X + SizeX );
 			MaxY = Max( MaxY, Y + SizeY );
+			ViewsShown++;
 		}
+	}
+	if( ViewsShown != GPageViewsShown )
+	{
+		GPageViewsShown = ViewsShown;
+		bMoved = TRUE;
 	}
 	if( MinX > MaxX )
 	{

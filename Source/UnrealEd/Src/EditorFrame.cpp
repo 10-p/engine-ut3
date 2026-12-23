@@ -1576,13 +1576,6 @@ FMRUList* WxEditorFrame::GetMRUFiles()
 
 void WxEditorFrame::OnSize( wxSizeEvent& InEvent )
 {
-#if defined(__WXUNIVERSAL__)
-	// (a toolkit that draws its own menu bar lays the frame's bars out in its frame's size handler, which this one
-	// replaces: the web toolkit)
-	PositionMenuBar();
-	PositionStatusBar();
-	PositionToolBar();
-#endif
 	if( MainToolBar )
 	{
 		wxRect rc = GetClientRect();
@@ -1619,7 +1612,13 @@ void WxEditorFrame::OnSize( wxSizeEvent& InEvent )
 
 		wxSize OldSize = ViewportContainer->GetSize();
 		wxSize NewSize( rc.GetWidth() - LEFT_BUTTON_BAR_SZ, rc.GetHeight() - ModeBarH );
-		if ( bFrameMaximized != UBOOL(IsMaximized()) && ViewportConfigData )
+#if defined(__WXWASM__)
+		// (a page's frame is as large as the page: its views share it at every size as a maximised frame's do)
+		const UBOOL bShareSize = OldSize.x > 0 && OldSize.y > 0 && NewSize.x > 0 && NewSize.y > 0;
+#else
+		const UBOOL bShareSize = bFrameMaximized != UBOOL(IsMaximized());
+#endif
+		if ( bShareSize && ViewportConfigData )
 		{
 			ViewportConfigData->ResizeProportionally( FLOAT(NewSize.x)/FLOAT(OldSize.x), FLOAT(NewSize.y)/FLOAT(OldSize.y), FALSE );
 		}

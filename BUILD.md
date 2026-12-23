@@ -414,7 +414,7 @@ tools/dev/ui-walk.sh ut3-ed-linux ../.cache/ed-linux/map <walk> editor DM-Deck.u
 the commit the patches are made for), built by the tree's first configure (`cmake/deps/wx`) with
 `Thirdparty/wxWidgets3`'s patches: what the port lacks for a program on a worker (`wasm-port.patch`), drawing that
 does not wait on the page (`wasm-async-drawing.patch`), title bars (`wasm-title-bars.patch`), and the order windows lie
-in, their sizing and the controls on tool bars (`wasm-windows.patch`):
+in, their sizing, their bars and painting in long tasks (`wasm-windows.patch`):
 
 ```
 cmake --workflow --preset wasm-ed             # -> build-wasm-ed/web/SDLLaunch.{js,wasm}
