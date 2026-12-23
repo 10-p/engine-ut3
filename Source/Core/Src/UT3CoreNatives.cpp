@@ -44,6 +44,10 @@ void UObject::ClearConfig( const TCHAR* PropertyName )
 			UClass* BaseClass = (Property->PropertyFlags&CPF_GlobalConfig) != 0 ? Property->GetOwnerClass() : GetClass();
 			Section = BaseClass->GetPathName();
 		}
+		if ( appIsServerScript() && appIsFolderSetting( *Section, *Property->GetName() ) )
+		{
+			continue;
+		}
 
 		TMultiMap<FString,FString>* Sec = GConfig->GetSectionPrivate( *Section, 0, 0, *Filename );
 		if ( Sec == NULL )

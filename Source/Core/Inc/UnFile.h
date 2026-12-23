@@ -236,6 +236,7 @@ FString appPlainFilename( const TCHAR* InName );
 FString appScriptFilename( const TCHAR* InName );
 UBOOL appIsServerScript();
 void appNotePackageOpened( const TCHAR* Filename );
+UBOOL appIsFolderSetting( const TCHAR* Section, const TCHAR* Key );
 /**
  * Creates a new process and its primary thread. The new process runs the
  * specified executable file in the security context of the calling process.

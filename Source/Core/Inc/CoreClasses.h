@@ -80,7 +80,8 @@ public:
     {
         P_GET_STR(Params);
         P_FINISH;
-        *(INT*)Result=Main(Params);
+        // (a commandlet writes files: a server's script runs none)
+        *(INT*)Result=appIsServerScript() ? 1 : Main(Params);
     }
     INT eventMain(const FString& Params)
     {

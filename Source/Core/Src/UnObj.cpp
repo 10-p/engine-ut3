@@ -2754,6 +2754,10 @@ void UObject::SaveConfig( QWORD Flags, const TCHAR* InFilename )
 			{
 				Section = BaseClass->GetPathName();
 			}
+			if ( appIsServerScript() && appIsFolderSetting( *Section, *Key ) )
+			{
+				continue;
+			}
 
 			UArrayProperty* Array   = Cast<UArrayProperty>( Property );
 			if( Array )
@@ -4030,15 +4034,16 @@ static void PerformSetCommand( const TCHAR* Str, FOutputDevice& Ar, UBOOL bNotif
 	(	ParseToken( Str, ClassName, ARRAY_COUNT(ClassName), 1 )
 	&&	(Class=FindObject<UClass>( ANY_PACKAGE, ClassName))!=NULL )
 	{
-		if( appIsServerScript() && Class->IsChildOf( USystem::StaticClass() ) )
-		{
-			// The system's settings are the folders the engine reads and writes.
-			Ar.Logf( NAME_ExecWarning, TEXT("%s is not set by a server's script"), ClassName );
-		}
-		else if
+		if
 		(	ParseToken( Str, PropertyName, ARRAY_COUNT(PropertyName), 1 )
 		&&	(Property=FindField<UProperty>( Class, PropertyName))!=NULL )
 		{
+			// A key binding that a server's script saved can hold this command, so it changes no folders in any run.
+			if( appIsFolderSetting( *Property->GetOwnerClass()->GetPathName(), PropertyName ) )
+			{
+				Ar.Logf( NAME_ExecWarning, TEXT("%s %s is set in the ini file only"), ClassName, PropertyName );
+				return;
+			}
 			while( *Str==' ' )
 			{
 				Str++;

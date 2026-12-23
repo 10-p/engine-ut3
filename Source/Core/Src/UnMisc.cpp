@@ -870,21 +870,34 @@ void appNotePackageOpened( const TCHAR* Filename )
 	{
 		return;
 	}
+	// The two types a download is written as, wherever the file is now.
+	UBOOL bDownload = appStristr( Filename, TEXT(".uxx") )!=NULL || appStristr( Filename, TEXT(".tmp") )!=NULL;
 	TArray<FString> Parts, CacheParts;
 	GetPathParts( Filename, Parts );
 	if( GSys )
 	{
 		GetPathParts( *GSys->CachePath, CacheParts );
 	}
-	for( INT PartIndex=0; PartIndex<Parts.Num(); PartIndex++ )
+	for( INT PartIndex=0; PartIndex<Parts.Num() && !bDownload; PartIndex++ )
 	{
-		if( IsDownloadedName( *Parts(PartIndex) ) || (CacheParts.Num()>0 && Parts(PartIndex)==CacheParts.Last()) )
-		{
-			debugf( TEXT("%s was sent by a server: scripts start no programs and choose no folders until the game exits"), Filename );
-			GServerPackageOpened = TRUE;
-			return;
-		}
+		bDownload = IsDownloadedName( *Parts(PartIndex) ) || (CacheParts.Num()>0 && Parts(PartIndex)==CacheParts.Last());
 	}
+	if( bDownload )
+	{
+		debugf( TEXT("%s was sent by a server: scripts start no programs and choose no folders until the game exits"), Filename );
+		GServerPackageOpened = TRUE;
+	}
+}
+
+/**
+ * Whether a saved setting names a folder or file type that the engine, the profile or the script compiler writes or
+ * cleans. A server's script saves and clears none of these, and the set command changes none.
+ */
+UBOOL appIsFolderSetting( const TCHAR* Section, const TCHAR* Key )
+{
+	return appStricmp( Section, TEXT("Core.System") )==0
+		|| (appStricmp( Section, TEXT("OnlineSubsystemPC.OnlineSubsystemPC") )==0 && appStristr( Key, TEXT("ProfileData") )!=NULL)
+		|| (appStricmp( Section, TEXT("Editor.EditorEngine") )==0 && (appStristr( Key, TEXT("Path") )!=NULL || appStristr( Key, TEXT("Dir") )!=NULL));
 }
 
 /**
