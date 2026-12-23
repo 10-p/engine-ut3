@@ -210,17 +210,17 @@ set by the launcher in editor mode).
   no index buffer use a line list of the vertices in order. The read-back is WebGL 2's `getBufferSubData`, linked by
   name: Emscripten's table of function names, where the renderer finds the rest, does not have it.
 - Shaders: the editor loads the shipped shader cache at its start, as the game does once a player's package is there
-  (`LoadShippedShaderCache`), and compiles only what neither it nor retail's cache has.
+  (`LoadShippedShaderCache`), and compiles only what neither it nor retail's cache has. Its draws wait for the
+  driver's programs, on Linux too: the game leaves out a draw whose program is not ready and has it a frame later,
+  and a view that is not realtime has no later frame (black views and thumbnails).
 - Scrolling: wxUniversal scrolls a window by copying its pixels, and the port's copy read from the top-level
   window's corner instead of the window's place (the Generic Browser's trail of copies of itself); the copy is
   corrected, and in a page a scrolled window is drawn again rather than copied.
 - A view that shares the canvas draws over its own last frame (black before its first), as a viewport draws over
   its own back buffer on Direct3D: the renderer's one back buffer holds whichever view drew last, and a view that
   draws only part of its area (the Generic Browser between its thumbnails) showed another view's picture there.
-- Left as it stands (the owner, 18 Nov: an experiment, not a way to work), with these open: the Generic Browser's
-  background texture draws nothing in a page (on Linux it is the dark grey behind the thumbnails), so its first
-  frame, taken while the map loads, stays behind them; the browsers' container shows no menu bar of its own (its
-  room is kept, its items are never drawn); memory is not tried; Play from here starts at the map's own start.
+- Left as it stands (the owner, 18 Nov: an experiment, not a way to work), with these open: memory is not tried; Play
+  from here starts at the map's own start.
 
 ## Open in the editor
 
