@@ -485,7 +485,22 @@ void FPCPlatformDownloadableContent::FindDownloadableContent()
 	{
 		FDLCBundle::FindDLCFiles( ModDir + (ParseParam(appCmdLine(), TEXT("UseUnpublished")) ? TEXT("Unpublished") : TEXT("Published")) + PATH_SEPARATOR, Bundles );
 	}
-	GDownloadableContent->InstallDLCBundles( Bundles );
+	if( GIsEditor )
+	{
+		// UnrealEd opens the content's maps and what they use: their packages are known by name, their inis stay the game's
+		for( INT BundleIndex = 0; BundleIndex < Bundles.Num(); BundleIndex++ )
+		{
+			const TArray<FString>& PackageFiles = Bundles(BundleIndex).PackageFiles;
+			for( INT FileIndex = 0; FileIndex < PackageFiles.Num(); FileIndex++ )
+			{
+				GPackageFileCache->CacheDownloadedPackage( *PackageFiles(FileIndex) );
+			}
+		}
+	}
+	else
+	{
+		GDownloadableContent->InstallDLCBundles( Bundles );
+	}
 
 	// the shaders of the known mods, now that the player's packages are known
 	LoadShippedShaderCache();
