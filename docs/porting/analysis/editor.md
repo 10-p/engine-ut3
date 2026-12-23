@@ -186,7 +186,8 @@ set by the launcher in editor mode).
 - Wireframe: OpenGL ES (WebGL) has no polygon mode, and a wireframe draw of triangles came out filled (the top,
   front and side views). The renderer draws such a draw as the triangles' edges: a line list made once from the
   triangles' indices (read back from the card) and kept with the index buffer until it is written again; draws with
-  no index buffer use a line list of the vertices in order.
+  no index buffer use a line list of the vertices in order. The read-back is WebGL 2's `getBufferSubData`, linked by
+  name: Emscripten's table of function names, where the renderer finds the rest, does not have it.
 - Scrolling: wxUniversal scrolls a window by copying its pixels, and the port's copy read from the top-level
   window's corner instead of the window's place (the Generic Browser's trail of copies of itself); the copy is
   corrected, and in a page a scrolled window is drawn again rather than copied.

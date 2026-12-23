@@ -180,7 +180,8 @@ struct FOpenGLFunctions
 	void (APIENTRY *DepthRangef)(GLfloat, GLfloat);
 	void (APIENTRY *ClearDepthf)(GLfloat);
 
-	/** Reading a buffer in OpenGL ES 3.0, which has no glGetBufferSubData: NULL without them (WebGL 2 has neither). */
+	/** Reading a buffer in OpenGL ES 3.0, which has no glGetBufferSubData: NULL without them (WebGL 2 has
+	 *  neither; the editor's page build reads with glGetBufferSubData, the game's reads none). */
 	void* (APIENTRY *MapBufferRange)(GLenum, GLintptr, GLsizeiptr, GLbitfield);
 	GLboolean (APIENTRY *UnmapBuffer)(GLenum);
 

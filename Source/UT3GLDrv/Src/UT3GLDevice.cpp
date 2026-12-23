@@ -17,6 +17,9 @@
 */
 #if PLATFORM_WEB
 static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE GWebGLContext = 0;
+#if UT3_WITH_UNREALED
+extern "C" void emscripten_glGetBufferSubData(GLenum Target,GLintptr Offset,GLsizeiptr Size,void* Data);
+#endif
 #endif
 
 /** A function of the OpenGL library by name. */
@@ -711,6 +714,9 @@ void FOpenGLDynamicRHI::InitContext()
 		GL.GetCompressedTexImage = NULL;
 #if !PLATFORM_WEB
 		GL.GetBufferSubData = NULL;
+#elif UT3_WITH_UNREALED
+		// (WebGL 2 has it, Emscripten's table of function names does not: the editor's wireframe views read indices)
+		GL.GetBufferSubData = emscripten_glGetBufferSubData;
 #endif
 	}
 	*(void**)&GL.TexStorage2D = OpenGLGetProcAddress("glTexStorage2D");
