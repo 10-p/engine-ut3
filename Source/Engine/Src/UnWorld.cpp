@@ -3343,7 +3343,7 @@ void UWorld::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			Parse( Text, TEXT("GUID=" ), Guid );
 			Connection->SkipPackage( Guid );
 		}
-		else if( ParseCommand(&Text,TEXT("LOGIN")) )
+		else if( ParseCommand(&Text,TEXT("LOGIN")) && !Connection->bWelcomed )
 		{
 			// Admit or deny the player here.
 			if (!Parse(Text,TEXT("RESPONSE="), Connection->ClientResponse))
@@ -3378,7 +3378,8 @@ void UWorld::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			}
 			WelcomePlayer( Connection );
 		}
-		else if( ParseCommand(&Text,TEXT("JOIN")) && !Connection->Actor )
+		// (the welcome is the server's answer to a login it accepts)
+		else if( ParseCommand(&Text,TEXT("JOIN")) && !Connection->Actor && Connection->bWelcomed )
 		{
 			// verify that the client informed us about all its packages
 			/* @fixme: can't do this because if we're in the middle of loading, we could've recently sent some packages and therefore there's no way the client would pass this
@@ -3437,6 +3438,13 @@ void UWorld::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 		// Handle server-side request for spawning a new controller using a child connection.
 		else if (ParseCommand(&Text, TEXT("JOINSPLIT")))
 		{
+			// A split player joins beside the connection's own
+			if( Connection->Actor == NULL || Connection->Children.Num() >= MAX_SPLITSCREEN_TALKERS - 1 )
+			{
+				debugf(NAME_DevNet, TEXT("JOINSPLIT: refused, %i split players"), Connection->Children.Num());
+				return;
+			}
+
 			FString SplitRequestURL = Connection->RequestURL;
 
 			// create a child network connection using the existing connection for its parent
