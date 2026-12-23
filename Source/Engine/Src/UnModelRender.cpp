@@ -74,6 +74,24 @@ void FModelShadowVertexBuffer::InitRHI()
 UModelComponent
 -----------------------------------------------------------------------------*/
 
+/** Returns whether a node, its surface and its vertices are all in the model's tables. */
+static UBOOL IsNodeInTables(const UModel* Model,INT NodeIndex)
+{
+	if(!Model->Nodes.IsValidIndex(NodeIndex) || !Model->Surfs.IsValidIndex(Model->Nodes(NodeIndex).iSurf))
+	{
+		return FALSE;
+	}
+	const FBspNode& Node = Model->Nodes(NodeIndex);
+	for(INT VertexIndex = 0;VertexIndex < Node.NumVertices;VertexIndex++)
+	{
+		if(Node.iVertPool < 0 || Node.iVertPool >= Model->Verts.Num() - VertexIndex || !Model->Points.IsValidIndex(Model->Verts(Node.iVertPool + VertexIndex).pVertex))
+		{
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
 /**
  * Used to sort the model elements by material.
  */
@@ -124,6 +142,9 @@ void UModelComponent::BuildRenderData()
 		Element.BoundingBox.Init();
 		for(INT NodeIndex = 0;NodeIndex < Element.Nodes.Num();NodeIndex++)
 		{
+			if(!IsNodeInTables(TheModel,Element.Nodes(NodeIndex)))
+				continue;
+
 			FBspNode& Node = TheModel->Nodes(Element.Nodes(NodeIndex));
 			FBspSurf& Surf = TheModel->Surfs(Node.iSurf);
 
