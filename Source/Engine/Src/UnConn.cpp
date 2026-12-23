@@ -565,6 +565,27 @@ void UNetConnection::AddNetPackage(UPackage* Package)
 	}
 }
 
+/** a client that joins does without one of the server's optional packages: its entry leaves this connection's PackageMap
+ * @param Guid the package's GUID
+ */
+void UNetConnection::SkipPackage(const FGuid& Guid)
+{
+	for (INT i = 0; PackageMap != NULL && i < PackageMap->List.Num(); i++)
+	{
+		if (PackageMap->List(i).Guid == Guid)
+		{
+			// (once the player is in, both sides count on the list's order)
+			if (Actor == NULL && (PackageMap->List(i).PackageFlags & PKG_ClientOptional))
+			{
+				debugf(NAME_DevNet, TEXT("User skipped download of '%s'"), *PackageMap->List(i).PackageName.ToString());
+				PackageMap->List.Remove(i);
+				PackageMap->Compute();
+			}
+			break;
+		}
+	}
+}
+
 /** removes a package from this connection's PackageMap and synchronizes it with the client
  * @param Package the package to remove
  */

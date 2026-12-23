@@ -1632,7 +1632,8 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 		if( !Connection->Driver->AllowDownloads )
 		{
 			// Refuse the download by sending a 0 bunch.
-			debugf( NAME_DevNet, *LocalizeError(TEXT("NetInvalid"),TEXT("Engine")) );
+			debugf( NAME_DevNet, TEXT("%s"), *LocalizeError(TEXT("NetInvalid"),TEXT("Engine")) );
+			CloseFile();
 			FOutBunch Bunch( this, 1 );
 			SendBunch( &Bunch, 0 );
 			return;
@@ -1646,11 +1647,12 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 				// User cancelled optional file download.
 				// Remove it from the package map
 				debugf( TEXT("User skipped download of '%s'"), SrcFilename );
-				Connection->PackageMap->List.Remove( PackageIndex );
+				Connection->SkipPackage( PackageGuid );
+				CloseFile();
 				return;
 			}
 		}
-		else
+		else if( !*SrcFilename )	// One request for each channel.
 		{
 			// Request to send a file.
 			FGuid Guid;
@@ -1681,6 +1683,7 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 									// Accepted! Now initiate file sending.
 									debugf( NAME_DevNet, LocalizeSecure(LocalizeProgress(TEXT("NetSend"),TEXT("Engine")), SrcFilename) );
 									PackageIndex = i;
+									PackageGuid = Guid;
 									return;
 								}
 							}
@@ -1696,12 +1699,23 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 		}
 
 		// Illegal request; refuse it by closing the channel.
-		debugf( NAME_DevNet, *LocalizeError(TEXT("NetInvalid"),TEXT("Engine")) );
+		debugf( NAME_DevNet, TEXT("%s"), *LocalizeError(TEXT("NetInvalid"),TEXT("Engine")) );
+		CloseFile();
 		FOutBunch Bunch( this, 1 );
 		SendBunch( &Bunch, 0 );
 	}
 }
 #endif	//#if WITH_UE3_NETWORKING
+
+/** Closes the file being sent, if any: nothing more of it goes out. */
+void UFileChannel::CloseFile()
+{
+	if( SendFileAr != NULL )
+	{
+		delete SendFileAr;
+		SendFileAr = NULL;
+	}
+}
 
 void UFileChannel::Tick()
 {
@@ -1718,6 +1732,13 @@ void UFileChannel::Tick()
 		// get the filesize (we can't use the PackageInfo's size, because this may be a streaming texture pacakge
 		// and so the size will be zero
 		INT FileSize = SendFileAr->TotalSize();
+
+		// (the first chunk holds the size whole)
+		if( SentData == 0 && Size < (INT)sizeof(INT) )
+		{
+			Connection->FlushNet();
+			break;
+		}
 
 		INT Remaining = (sizeof(INT) + FileSize) - SentData;
 		FOutBunch Bunch( this, Size>=Remaining );
@@ -1762,12 +1783,7 @@ void UFileChannel::Tick()
 /** cleans up channel structures and NULLs references to the channel */
 void UFileChannel::CleanUp()
 {
-	// Close the file.
-	if (SendFileAr != NULL)
-	{
-		delete SendFileAr;
-		SendFileAr = NULL;
-	}
+	CloseFile();
 
 	// Notify that the receive succeeded or failed.
 	if (OpenedLocally && Download != NULL)
@@ -1781,7 +1797,6 @@ void UFileChannel::CleanUp()
 
 FString UFileChannel::Describe()
 {
-	FPackageInfo& Info = Connection->PackageMap->List( PackageIndex );
 	return FString::Printf
 	(
 		TEXT("File='%s', %s=%i "),

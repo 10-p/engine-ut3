@@ -3341,16 +3341,7 @@ void UWorld::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 		{
 			FGuid Guid(0,0,0,0);
 			Parse( Text, TEXT("GUID=" ), Guid );
-			if( Connection->PackageMap )
-			{
-				for( INT i=0;i<Connection->PackageMap->List.Num();i++ )
-					if( Connection->PackageMap->List(i).Guid == Guid )
-					{
-						debugf(NAME_DevNet, TEXT("User skipped download of '%s'"), *Connection->PackageMap->List(i).PackageName.ToString());
-						Connection->PackageMap->List.Remove(i);
-						break;
-					}
-			}
+			Connection->SkipPackage( Guid );
 		}
 		else if( ParseCommand(&Text,TEXT("LOGIN")) )
 		{
