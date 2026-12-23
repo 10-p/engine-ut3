@@ -166,6 +166,14 @@ FViewportConfig_Data::~FViewportConfig_Data()
 	}
 }
 
+/** A splitter of the main views: without the least size wxWidgets 3 takes from the size at creation, which pins sashes. */
+static wxSplitterWindow* NewSplitter( wxWindow* Parent, wxWindowID ID, const wxSize& Size )
+{
+	wxSplitterWindow* Splitter = new wxSplitterWindow( Parent, ID, wxPoint(0,0), Size, wxSP_3D );
+	Splitter->SetMinSize( wxDefaultSize );
+	return Splitter;
+}
+
 /**
  * Tells this viewport configuration to create its windows and apply its settings.
  */
@@ -201,9 +209,9 @@ void FViewportConfig_Data::Apply( WxViewportsContainer* InParent )
 		{
 			wxSplitterWindow *TopSplitter, *BottomSplitter;
 
-			MainSplitter = new wxSplitterWindow( InParent, ID_SPLITTERWINDOW, wxPoint(0,0), wxSize(rc.GetWidth(), rc.GetHeight()), wxSP_3D );
-			TopSplitter = new wxSplitterWindow( MainSplitter, ID_SPLITTERWINDOW+1, wxPoint(0,0), wxSize(rc.GetWidth(), rc.GetHeight()/2), wxSP_3D );
-			BottomSplitter = new wxSplitterWindow( MainSplitter, ID_SPLITTERWINDOW+2, wxPoint(0,0), wxSize(rc.GetWidth(), rc.GetHeight()/2), wxSP_3D );
+			MainSplitter = NewSplitter( InParent, ID_SPLITTERWINDOW, wxSize(rc.GetWidth(), rc.GetHeight()) );
+			TopSplitter = NewSplitter( MainSplitter, ID_SPLITTERWINDOW+1, wxSize(rc.GetWidth(), rc.GetHeight()/2) );
+			BottomSplitter = NewSplitter( MainSplitter, ID_SPLITTERWINDOW+2, wxSize(rc.GetWidth(), rc.GetHeight()/2) );
 
 			SplitterWindows.AddItem( MainSplitter );
 			SplitterWindows.AddItem( TopSplitter );
@@ -251,8 +259,8 @@ void FViewportConfig_Data::Apply( WxViewportsContainer* InParent )
 		{
 			wxSplitterWindow *RightSplitter;
 
-			MainSplitter = new wxSplitterWindow( InParent, ID_SPLITTERWINDOW, wxPoint(0,0), wxSize(rc.GetWidth(), rc.GetHeight()), wxSP_3D );
-			RightSplitter = new wxSplitterWindow( MainSplitter, ID_SPLITTERWINDOW+1, wxPoint(0,0), wxSize(rc.GetWidth(), rc.GetHeight()/2), wxSP_3D );
+			MainSplitter = NewSplitter( InParent, ID_SPLITTERWINDOW, wxSize(rc.GetWidth(), rc.GetHeight()) );
+			RightSplitter = NewSplitter( MainSplitter, ID_SPLITTERWINDOW+1, wxSize(rc.GetWidth(), rc.GetHeight()/2) );
 
 			SplitterWindows.AddItem( MainSplitter );
 			SplitterWindows.AddItem( RightSplitter );
@@ -288,7 +296,7 @@ void FViewportConfig_Data::Apply( WxViewportsContainer* InParent )
 		case VC_1_1_SplitH:
 		case VC_1_1_SplitV:
 		{
-			MainSplitter = new wxSplitterWindow( InParent, ID_SPLITTERWINDOW, wxPoint(0,0), wxSize(rc.GetWidth(), rc.GetHeight()), wxSP_3D );
+			MainSplitter = NewSplitter( InParent, ID_SPLITTERWINDOW, wxSize(rc.GetWidth(), rc.GetHeight()) );
 
 			SplitterWindows.AddItem( MainSplitter );
 

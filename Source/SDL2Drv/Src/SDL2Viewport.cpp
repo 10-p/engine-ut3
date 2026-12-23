@@ -1948,12 +1948,28 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 				// (as the Windows client's viewport takes the focus on a button)
 				TakeKeyboard();
 			}
+			// A view of the editor holds the mouse from its first button down to its last one up, as on Windows: its
+			// client asks (HasMouseCapture) before it pans.
+			const UBOOL bEditorView = IsChildWindow() || bPageChild;
+			if( Event.type == SDL_MOUSEBUTTONDOWN && bEditorView )
+			{
+				CaptureMouse( TRUE );
+			}
 			FSDL2CallbackHelper CallbackHelper(this, Event.type);
 			if( Event.type == SDL_MOUSEBUTTONDOWN && Event.button.button == SDL_BUTTON_LEFT )
 			{
 				INT PressX = Event.button.x, PressY = Event.button.y;
 				WindowToViewport( PressX, PressY );
 				SDL2NotePointerPress( PressX, PressY );
+			}
+			if( Event.type == SDL_MOUSEBUTTONUP && bEditorView )
+			{
+				TArray<FName> StillDown = ButtonsDown;
+				StillDown.RemoveItem( MapMouseButtonToName(Event.button.button) );
+				if( StillDown.Num() == 0 )
+				{
+					CaptureMouse( FALSE );
+				}
 			}
 			const UBOOL bDoubleClick = Event.type == SDL_MOUSEBUTTONDOWN && IsDoubleClick( Event.button );
 			ButtonEvent( MapMouseButtonToName(Event.button.button), Event.type == SDL_MOUSEBUTTONDOWN, bDoubleClick );

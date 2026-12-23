@@ -63,6 +63,10 @@ comes through a hook UnrealEd registers (`GSDL2NativeParentWindow`). Three thing
   at the widget's `unrealize` and put back at its `realize`.
 - A child viewport never has the window system's keyboard focus (the toolkit's top window keeps it): it takes
   keys while the pointer is over it or while it holds the mouse.
+- A view holds the mouse from its first button down to its last one up, as `WinViewport` does: the linked-object
+  graphs (materials, Kismet, Cascade) pan only then (`HasMouseCapture`).
+- wxWidgets 3 takes a window's size at creation for its least size, which 2.8 did not: the main views' splitters give
+  it up (`NewSplitter`), or the middle sash stays where it is and a maximised view covers half the frame.
 
 On a Wayland desktop both the toolkit and SDL go through the X server (`GDK_BACKEND=x11`, `SDL_VIDEODRIVER=x11`,
 set by the launcher in editor mode).
