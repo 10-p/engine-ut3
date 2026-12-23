@@ -195,6 +195,49 @@ UBOOL UTcpNetDriver::InitListen( FNetworkNotify* InNotify, FURL& LocalURL, FStri
 	return TRUE;
 }
 
+UBOOL UTcpNetDriver::AcceptAddr( const FInternetIpAddr& FromAddr )
+{
+	const INT Limit = MaxConnPerIPPerMinute ? MaxConnPerIPPerMinute : DEFAULT_CONN_PER_IP_PER_MINUTE;
+	if( Limit<0 )
+	{
+		return TRUE;
+	}
+	const DWORD Addr = FIpAddr(FromAddr).Addr;
+	FRecentAddr* Found = NULL;
+	for( INT i=RecentAddrs.Num()-1; i>=0; i-- )
+	{
+		if( Time-RecentAddrs(i).StartTime>=60.f )
+		{
+			RecentAddrs.Remove( i );
+		}
+	}
+	for( INT i=0; i<RecentAddrs.Num() && !Found; i++ )
+	{
+		if( RecentAddrs(i).Addr==Addr )
+		{
+			Found = &RecentAddrs(i);
+		}
+	}
+	if( !Found )
+	{
+		Found            = &RecentAddrs( RecentAddrs.Add() );
+		Found->Addr      = Addr;
+		Found->StartTime = Time;
+		Found->Count     = 0;
+	}
+	if( Found->Count<Limit )
+	{
+		Found->Count++;
+		return TRUE;
+	}
+	if( Found->Count==Limit )
+	{
+		Found->Count++;
+		debugf( NAME_DevNet, TEXT("%s opened %i connections in a minute; ignoring new ones"), *FromAddr.ToString(FALSE), Limit );
+	}
+	return FALSE;
+}
+
 void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 {
 	Super::TickDispatch( DeltaTime );
@@ -295,7 +338,7 @@ void UTcpNetDriver::TickDispatch( FLOAT DeltaTime )
 		else
 		{
 			// If we didn't find a client connection, maybe create a new one.
-			if( !Connection && Notify->NotifyAcceptingConnection()==ACCEPTC_Accept )
+			if( !Connection && Notify->NotifyAcceptingConnection()==ACCEPTC_Accept && AcceptAddr(FromAddr) )
 			{
 				Connection = ConstructObject<UTcpipConnection>(NetConnectionClass);
 				Connection->InitConnection( this, Socket, FromAddr, USOCK_Open, FALSE, FURL() );
@@ -417,6 +460,7 @@ void UTcpNetDriver::StaticConstructor()
 {
 	new(GetClass(),TEXT("AllowPlayerPortUnreach"),	RF_Public)UBoolProperty (CPP_PROPERTY(AllowPlayerPortUnreach), TEXT("Client"), CPF_Config );
 	new(GetClass(),TEXT("LogPortUnreach"),			RF_Public)UBoolProperty (CPP_PROPERTY(LogPortUnreach        ), TEXT("Client"), CPF_Config );
+	new(GetClass(),TEXT("MaxConnPerIPPerMinute"),	RF_Public)UIntProperty  (CPP_PROPERTY(MaxConnPerIPPerMinute ), TEXT("Client"), CPF_Config );
 }
 
 

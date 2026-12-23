@@ -70,6 +70,20 @@ class UTcpNetDriver : public UNetDriver
 	UBOOL AllowPlayerPortUnreach;
 	UBOOL LogPortUnreach;
 
+	/**
+	 * New connections per address: how many one may open in a minute (0 is the default, a negative value no limit),
+	 * and the addresses that opened one in the last minute.
+	 */
+	enum {DEFAULT_CONN_PER_IP_PER_MINUTE=60};
+	struct FRecentAddr
+	{
+		DWORD	Addr;
+		FLOAT	StartTime;
+		INT		Count;
+	};
+	INT MaxConnPerIPPerMinute;
+	TArrayNoInit<FRecentAddr> RecentAddrs;
+
 	// Variables.
 	FInternetIpAddr LocalAddr;
 	FSocket* Socket;
@@ -90,6 +104,11 @@ class UTcpNetDriver : public UNetDriver
 	UBOOL InitBase( UBOOL Connect, FNetworkNotify* InNotify, const FURL& URL, FString& Error );
 	UTcpipConnection* GetServerConnection();
 	FSocketData GetSocketData();
+	/**
+	 * Counts a new connection from an address. Returns whether it is within the limit; a refusal is logged once per
+	 * address and minute.
+	 */
+	UBOOL AcceptAddr( const FInternetIpAddr& FromAddr );
 };
 
 #endif	//#if WITH_UE3_NETWORKING
