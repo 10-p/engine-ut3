@@ -161,9 +161,21 @@ set by the launcher in editor mode).
     clips the canvas to what of the views no toolkit window above them covers (`tools/web/editor-shell.js`: the
     editor tells it each view's place and the toolkit's page window the view lies in). The canvas keeps nothing from
     one frame to the next, so each view keeps its last frame in a texture of its own and every present shows them
-    all. The pointer: the clip leaves the toolkit's bars and windows the pointer; a press on a view gives that view
-    the canvas's SDL window, which has the pointer and the keys, and a press keeps the pointer on the canvas until
-    it is let go.
+    all, in the order their windows lie in (`GRHIPageViewStack`): a floating window's view covers the main frame's.
+    A window that is moved or brought up costs one view's drawing, not every view's. The pointer: the clip leaves the
+    toolkit's bars and windows the pointer; a press on a view (the topmost one there) gives that view the canvas's
+    SDL window, which has the pointer and the keys, brings its window up and takes the toolkit's focus, and a press
+    keeps the pointer on the canvas until it is let go. The wheel is the view's under the pointer. Every key reaches
+    both the toolkit and SDL: a view leaves the keys to the toolkit while one of its controls has the focus.
+  - The order the toolkit's windows lie in is its list `wxTopLevelWindows`, the main frame first and the topmost last:
+    raising a window, showing one and pressing one move it (with the windows it owns) to the end; the page's
+    z-indices are given in that order, and the search for the window under the pointer and the views' stacking read
+    the list. A frame or dialog with `wxRESIZE_BORDER` is sized by its left, right and bottom edges and its lower
+    corners, once a frame, and keeps its pixels until it is drawn again. While a modal dialog is open the views take
+    no pointer.
+  - A control on a tool bar is moved to its place when the bar is laid out: wxUniversal moved it while drawing the
+    bar, after skipping every tool without a bitmap, so controls stayed in the bar's corner, one over the other. A menu bar
+    attached again to the frame it was in is its child again (the browsers' container changes menus with its pages).
   - What the port lacked or did otherwise, patched by the toolkit script: `wxBitmap::LoadFile` (GTK's, through
     `wxImage`), the installed headers and library names. UnrealEd's side for wxUniversal: the editor frame lays its
     bars out itself (its size handler replaces the frame's own), the file dialog gets the system's folder (the

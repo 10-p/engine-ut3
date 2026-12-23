@@ -1408,9 +1408,27 @@ void FOpenGLDynamicRHI::ShowPageViews(FOpenGLViewport* Viewport,UINT SourceSizeX
 	GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
 	GL.ClearColor(0.0f,0.0f,0.0f,0.0f);
 	GL.Clear(GL_COLOR_BUFFER_BIT);
+#if UT3_WITH_UNREALED
+	// (in the order their windows lie in: a floating window's view covers the main frame's)
+	TArray<FOpenGLViewport*> StackedViews;
+	TArray<INT> Stacks;
 	for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
 	{
-		FOpenGLViewport* View = Viewports(ViewportIndex);
+		const INT Stack = GRHIPageViewStack ? GRHIPageViewStack((void*)Viewports(ViewportIndex)->GetWindow()) : 0;
+		INT InsertAt = Stacks.Num();
+		while( InsertAt > 0 && Stacks(InsertAt - 1) > Stack )
+		{
+			InsertAt--;
+		}
+		Stacks.InsertItem(Stack,InsertAt);
+		StackedViews.InsertItem(Viewports(ViewportIndex),InsertAt);
+	}
+#else
+	const TArray<FOpenGLViewport*>& StackedViews = Viewports;
+#endif
+	for( INT ViewportIndex = 0; ViewportIndex < StackedViews.Num(); ViewportIndex++ )
+	{
+		FOpenGLViewport* View = StackedViews(ViewportIndex);
 		INT X = 0, Y = 0, SizeX = 0, SizeY = 0;
 		if( !View->KeptFramebuffer || !GRHIPageViewRect((void*)View->GetWindow(),X,Y,SizeX,SizeY) || SizeX <= 0 || SizeY <= 0 )
 		{

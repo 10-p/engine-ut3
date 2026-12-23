@@ -141,9 +141,11 @@ static void* NativeParentWindow( void* ParentWindow, INT& OutOffsetX, INT& OutOf
 
 // The web toolkit (wxUniversal on a page's canvas) draws its controls itself and has no native windows: a window's
 // handle is the window, and a viewport inside it is placed on the page by where the window is.
-extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer );
+extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer, INT& OutStack );
+extern void (*GSDL2PageWindowPressed)( void* ParentWindow );
+extern UBOOL (*GSDL2PageToolkitHasKeys)();
 
-static UBOOL PageWindowOrigin( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer )
+static UBOOL PageWindowOrigin( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer, INT& OutStack )
 {
 	const wxPoint Origin = ParentWindow ? ((wxWindow*)ParentWindow)->ClientToScreen( wxPoint( 0, 0 ) ) : wxPoint( 0, 0 );
 	OutX = Origin.x;
@@ -151,7 +153,26 @@ static UBOOL PageWindowOrigin( void* ParentWindow, INT& OutX, INT& OutY, INT& Ou
 	// (the page window of its top-level window: the main frame's is 0, a floating frame's or a dialog's its own)
 	wxWindow* TopLevel = ParentWindow ? wxGetTopLevelParent( (wxWindow*)ParentWindow ) : NULL;
 	OutLayer = TopLevel && !static_cast<wxNonOwnedWindow*>(TopLevel)->IsMainFrame() ? static_cast<wxNonOwnedWindow*>(TopLevel)->GetCSSId() : 0;
+	// (the toolkit keeps its list of top-level windows in the order they lie in, the main frame first)
+	OutStack = TopLevel ? wxTopLevelWindows.IndexOf( TopLevel ) : 0;
 	return ParentWindow == NULL || ((wxWindow*)ParentWindow)->IsShownOnScreen();
+}
+
+/** A press on a view brings its window up and takes the focus, as the toolkit does for a press on its own controls. */
+static void PageWindowPressed( void* ParentWindow )
+{
+	wxWindow* TopLevel = ParentWindow ? wxGetTopLevelParent( (wxWindow*)ParentWindow ) : NULL;
+	if( TopLevel && TopLevel->IsEnabled() )
+	{
+		TopLevel->Raise();
+		((wxWindow*)ParentWindow)->SetFocus();
+	}
+}
+
+/** The toolkit has the keys while a control has the focus: a text box, a list, a tree, a property's edit box. */
+static UBOOL PageToolkitHasKeys()
+{
+	return wxDynamicCast( wxWindow::FindFocus(), wxControl ) != NULL;
 }
 
 void appWxStyleClass( wxWindow* Window, const char* StyleClass )
@@ -201,6 +222,8 @@ void appInitWxPortable()
 	wxConvFileName = &GWxFileNameConv;
 #if !defined(__WXGTK__)
 	GSDL2PageWindowOrigin = PageWindowOrigin;
+	GSDL2PageWindowPressed = PageWindowPressed;
+	GSDL2PageToolkitHasKeys = PageToolkitHasKeys;
 #endif
 #if defined(__WXGTK__)
 	GSDL2NativeParentWindow = NativeParentWindow;
