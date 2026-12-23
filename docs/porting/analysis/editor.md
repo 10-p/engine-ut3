@@ -181,6 +181,11 @@ set by the launcher in editor mode).
     bars out itself (its size handler replaces the frame's own), the file dialog gets the system's folder (the
     engine's `..\UTGame\...` through the Unix path lookup), the view windows' size handler waits for their
     viewport.
+- The maps it opens: the first word after `editor` on the command line, with or without `.ut3`, or File > Open. A
+  package is looked up by name in the cooked game's folders and, as in the game, in the mods' and map packs'
+  (`UTGame/Published/CookedPC`, a conversion's `Published`): the editor's Init scans them
+  (`FPCPlatformDownloadableContent::FindDownloadableContent`) and takes their packages alone, since their inis are the
+  game's settings.
 - Making and playing a map: the editor's map folder in a page is `UTGame/CookedPC/CustomMaps` (made at start, where
   Save As starts), the folder whose maps the page keeps in the browser's storage and lists in its map list. The tool bar's Play
   (`Source/UnrealEd/Src/WebPlay.cpp`; Play from here too) saves the map when it has changes or no file yet (Save As
