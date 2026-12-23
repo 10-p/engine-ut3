@@ -372,6 +372,23 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
   `packages/glue/bin/generate-quickshots.cjs`; a folder without them reads every preview where its record says.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
 
+**On a network.**
+
+- **What comes in is checked.** A length, count or index in a packet, a LAN answer or a package is compared with what
+  holds it before memory is taken or written. A server closes the connection that sent a bad one; a client drops it. A
+  package whose tables do not fit its file is refused with the normal load error.
+- **Joining.** A server takes JOIN after a login it accepted, one login and one file request per channel, four split
+  players per connection, and voice from players in the game only.
+- **New connections.** A server on UDP takes 60 new connections per address and minute, then ignores that address until
+  the minute is over: `[IpDrv.TcpNetDriver] MaxConnPerIPPerMinute` (0 or no key is 60, a negative value no limit). The
+  page's driver does not count: its guests come through the front end's broker, without an address.
+- **Playing on a server.** While the level comes from a remote server (`GIsNetClient`), a script's `FileWriter` writes
+  a plain file name of the type's own extension in the type's own folder, a class's settings go to a plain ini name, a
+  map is travelled to by name, and `StartDedicatedServer` is refused. Servers and local games are not limited. Only
+  `http` and `https` addresses are opened in a browser, anywhere.
+- **Unreal Console.** The debug channel (UDP 13500), the remote console (13650) and the statistics channel (UDP 13000)
+  open only with `-remoteconsole` (or `-debugconsoleport=N`): the first two run the commands of anyone who reaches them.
+
 ## The editor
 
 `windows-ref`'s `UT3.exe` has UnrealEd in it: `UT3.exe editor` starts it, `UT3.exe editor DM-Deck.ut3` with a map

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Talks to a running game over the debug channel as Unreal Console does (the tool's side is Epic's WindowsTools,
-NetworkManager.cpp of the May 2009 drop; the game's side is Source/IpDrv/Src/FDebugServer.cpp).
+NetworkManager.cpp of the May 2009 drop; the game's side is Source/IpDrv/Src/FDebugServer.cpp). The game must run with
+-remoteconsole: it opens neither channel by itself.
 
     debug-channel-test.py [host, default 127.0.0.1] [console command]
 
