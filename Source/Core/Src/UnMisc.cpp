@@ -789,6 +789,125 @@ FString FString::ReplaceEscapedCharWithChar( const TArray<TCHAR>* Chars/*=NULL*/
 }
 
 
+/**
+ * Whether a URL is a web page's address and nothing else: http or https, and no blank or quote that would end it on a
+ * command line.
+ */
+UBOOL appIsWebURL( const TCHAR* URL )
+{
+	if( appStrnicmp( URL, TEXT("http://"), 7 )!=0 && appStrnicmp( URL, TEXT("https://"), 8 )!=0 )
+	{
+		return FALSE;
+	}
+	for( ; *URL; URL++ )
+	{
+		if( *URL<=' ' || *URL=='\"' || *URL=='\'' )
+		{
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+/**
+ * A name without the characters that would make a path of it.
+ */
+FString appPlainFilename( const TCHAR* InName )
+{
+	return FString( InName ).Replace( TEXT("\\"), TEXT("_") ).Replace( TEXT("/"), TEXT("_") ).Replace( TEXT(":"), TEXT("_") );
+}
+
+/** Whether a package that a server sent was opened: what it left behind may act until the game exits. */
+static UBOOL GServerPackageOpened = FALSE;
+
+/**
+ * Whether a script that runs now may be a server's: the level is one, or a package that a server sent was opened. Such a
+ * script starts no programs and chooses no folders.
+ */
+UBOOL appIsServerScript()
+{
+	return GIsNetClient || GServerPackageOpened;
+}
+
+/**
+ * Whether a name is one the download cache gives: a package's id (32 hexadecimal digits), or Windows' short form of it.
+ */
+static UBOOL IsDownloadedName( const TCHAR* Name )
+{
+	INT Digits = 0;
+	while( appIsDigit(Name[Digits]) || (appToUpper(Name[Digits])>='A' && appToUpper(Name[Digits])<='F') )
+	{
+		Digits++;
+	}
+	return Digits>=32 || (Digits>0 && Digits<=6 && Name[Digits]=='~' && appIsDigit(Name[Digits+1]));
+}
+
+/** The folders of a path and its file name, without what Windows ignores: dots and blanks at the end of a name. */
+static void GetPathParts( const TCHAR* Path, TArray<FString>& Parts )
+{
+	FString( Path ).Replace( TEXT("\\"), TEXT("/") ).Replace( TEXT(":"), TEXT("/") ).ParseIntoArray( &Parts, TEXT("/"), TRUE );
+	for( INT PartIndex=Parts.Num()-1; PartIndex>=0; PartIndex-- )
+	{
+		FString& Part = Parts(PartIndex);
+		while( Part.Len()>0 && (Part.Right(1)==TEXT(".") || Part.Right(1)==TEXT(" ")) )
+		{
+			Part = Part.LeftChop(1);
+		}
+		if( Part.Len()==0 )
+		{
+			Parts.Remove( PartIndex );
+		}
+	}
+}
+
+/**
+ * Called with every package file that is opened, however its path is written: takes note of one from the download cache.
+ */
+void appNotePackageOpened( const TCHAR* Filename )
+{
+	// A dedicated server is sent no packages.
+	if( GServerPackageOpened || (GIsServer && !GIsClient) )
+	{
+		return;
+	}
+	// The two types a download is written as, wherever the file is now.
+	UBOOL bDownload = appStristr( Filename, TEXT(".uxx") )!=NULL || appStristr( Filename, TEXT(".tmp") )!=NULL;
+	TArray<FString> Parts, CacheParts;
+	GetPathParts( Filename, Parts );
+	if( GSys )
+	{
+		GetPathParts( *GSys->CachePath, CacheParts );
+	}
+	for( INT PartIndex=0; PartIndex<Parts.Num() && !bDownload; PartIndex++ )
+	{
+		bDownload = IsDownloadedName( *Parts(PartIndex) ) || (CacheParts.Num()>0 && Parts(PartIndex)==CacheParts.Last());
+	}
+	if( bDownload )
+	{
+		debugf( TEXT("%s was sent by a server: scripts start no programs and choose no folders until the game exits"), Filename );
+		GServerPackageOpened = TRUE;
+	}
+}
+
+/**
+ * Whether a saved setting names a folder or file type that the engine, the profile or the script compiler writes or
+ * cleans. A server's script saves and clears none of these, and the set command changes none.
+ */
+UBOOL appIsFolderSetting( const TCHAR* Section, const TCHAR* Key )
+{
+	return appStricmp( Section, TEXT("Core.System") )==0
+		|| (appStricmp( Section, TEXT("OnlineSubsystemPC.OnlineSubsystemPC") )==0 && appStristr( Key, TEXT("ProfileData") )!=NULL)
+		|| (appStricmp( Section, TEXT("Editor.EditorEngine") )==0 && (appStristr( Key, TEXT("Path") )!=NULL || appStristr( Key, TEXT("Dir") )!=NULL));
+}
+
+/**
+ * A file name given by a script: a server's script names a file, not a folder.
+ */
+FString appScriptFilename( const TCHAR* InName )
+{
+	return appIsServerScript() ? appPlainFilename( InName ) : FString( InName );
+}
+
 VARARG_BODY( FString, FString::Printf, const TCHAR*, VARARG_NONE )
 {
 	INT		BufferSize	= 1024;
@@ -821,16 +940,16 @@ FArchive& operator<<( FArchive& Ar, FString& A )
 	Ar << SaveNum;
 	if( bIsLoading )
 	{
-		A.ArrayMax = A.ArrayNum = Abs(SaveNum);
-		A.Realloc( sizeof(TCHAR), DEFAULT_ALIGNMENT );
-
 		// Protect against network packets allocating too much memory
-		if( Ar.GetMaxSerializeSize() > 0 && Abs(SaveNum) > Ar.GetMaxSerializeSize() )
+		// and against files that name more than they hold
+		if( !Ar.CheckCount( SaveNum < -MAXINT ? INDEX_NONE : Abs(SaveNum) ) )
 		{
-			Ar.ArIsError = 1;
-			Ar.ArIsCriticalError = 1;
+			A.Empty();
 			return Ar;
 		}
+
+		A.ArrayMax = A.ArrayNum = Abs(SaveNum);
+		A.Realloc( sizeof(TCHAR), DEFAULT_ALIGNMENT );
 
 		if( SaveNum>=0 )
 		{
@@ -880,6 +999,12 @@ FArchive& operator<<( FArchive& Ar, FString& A )
 			}
 #endif // !__INTEL_BYTE_ORDER__
 #endif // UNICODE
+		}
+
+		// The text ends in a zero, whatever was read.
+		if( A.Num() )
+		{
+			A( A.Num()-1 ) = 0;
 		}
 
 		// Throw away empty string.
@@ -5020,7 +5145,7 @@ void LogLazyArrayPerfIssue()
 	StackTrace[0] = 0;
 	// Walk the stack and dump it to the allocated memory.
 	appStackWalkAndDump( StackTrace, StackTraceSize, 3 );
-	debugf( NAME_Warning, ANSI_TO_TCHAR(StackTrace) );
+	debugf( NAME_Warning, TEXT("%s"), ANSI_TO_TCHAR(StackTrace) );
 	appSystemFree( StackTrace );
 
 #endif // #fi stacktrace capability
@@ -5196,11 +5321,8 @@ lzo_callback_t GLZOCallbacks =
 #define LZO_STANDARD_COMPRESS	lzopro_lzo1x_1_14_compress
 #define LZO_SPEED_COMPRESS		lzopro_lzo1x_1_08_compress
 #define LZO_SIZE_COMPRESS(in, in_len, out, out_len, wrkmem) lzopro_lzo1x_99_compress(in, in_len, out, out_len, &GLZOCallbacks, 10);
-#if __WIN32__
+// (the one that stops at both buffers' ends)
 #define LZO_DECOMPRESS			lzopro_lzo1x_decompress_safe
-#else
-#define LZO_DECOMPRESS			lzopro_lzo1x_decompress
-#endif
 
 /** Critical section used to serialize access to working memory. */
 static FCriticalSection LZOCriticalSection;

@@ -1596,7 +1596,7 @@ void UObject::DumpComponents()
 			Output.Logf(TEXT("Components for '%s':\r\n"), *GetFullName());
 			ExportProperties( NULL, Output, GetClass(), (BYTE*)this, 2, NULL, NULL, this, PPF_ComponentsOnly );
 			Output.Logf(TEXT("<--- DONE!\r\n"));
-		debugf(*Output);
+		debugf(TEXT("%s"), *Output);
 	}
 }
 
@@ -1956,7 +1956,7 @@ FString GetConfigFilename( UObject* SourceObject )
 	// if this is a PerObjectConfig object that is not contained by the transient package,
 	// unless the PerObjectConfig class specified a different ini file.
 	return (UsesPerObjectConfig(SourceObject) && SourceObject->GetOutermost() != UObject::GetTransientPackage())
-		? (appGameConfigDir() + FString(GGameName) + *SourceObject->GetOuter()->GetName() + TEXT(".ini"))
+		? (appGameConfigDir() + FString(GGameName) + appScriptFilename( *SourceObject->GetOuter()->GetName() ) + TEXT(".ini"))
 		: SourceObject->GetClass()->GetConfigName();
 
 }
@@ -2753,6 +2753,10 @@ void UObject::SaveConfig( QWORD Flags, const TCHAR* InFilename )
 			if ( !bPerObject )
 			{
 				Section = BaseClass->GetPathName();
+			}
+			if ( appIsServerScript() && appIsFolderSetting( *Section, *Key ) )
+			{
+				continue;
 			}
 
 			UArrayProperty* Array   = Cast<UArrayProperty>( Property );
@@ -4034,6 +4038,12 @@ static void PerformSetCommand( const TCHAR* Str, FOutputDevice& Ar, UBOOL bNotif
 		(	ParseToken( Str, PropertyName, ARRAY_COUNT(PropertyName), 1 )
 		&&	(Property=FindField<UProperty>( Class, PropertyName))!=NULL )
 		{
+			// A key binding that a server's script saved can hold this command, so it changes no folders in any run.
+			if( appIsFolderSetting( *Property->GetOwnerClass()->GetPathName(), PropertyName ) )
+			{
+				Ar.Logf( NAME_ExecWarning, TEXT("%s %s is set in the ini file only"), ClassName, PropertyName );
+				return;
+			}
 			while( *Str==' ' )
 			{
 				Str++;
@@ -5273,7 +5283,7 @@ ULinkerLoad* UObject::GetPackageLinker
 				// try to recover from this instead of throwing, it seems recoverable just by doing this
 				return NULL;
 #endif
-				appThrowf( *LocalizeError(TEXT("PackageResolveFailed"),TEXT("Core")) );
+				appThrowf( TEXT("%s"), *LocalizeError(TEXT("PackageResolveFailed"),TEXT("Core")) );
 			}
 			if( !GPackageFileCache->FindPackageFile( *InOuter->GetName(), CompatibleGuid, NewFilename ) )
 			{
@@ -5547,7 +5557,7 @@ UBOOL UObject::ResolveName( UObject*& InPackage, FString& InName, UBOOL Create, 
 			{
 				FString ErrorMsg = FString::Printf( LocalizeSecure(LocalizeError(TEXT("ConfigNotFound"),TEXT("Core")), *InName, *Section, *Key) );
 				//GConfig->Dump( *GLog );
-				appThrowf( *FString::Printf( TEXT( " %s %s " ), *ErrorMsg, IniFilename ) );
+				appThrowf( TEXT("%s"), *FString::Printf( TEXT( " %s %s " ), *ErrorMsg, IniFilename ) );
 			}
 			return FALSE;
 		}
@@ -5795,7 +5805,7 @@ UClass* UObject::StaticLoadClass( UClass* BaseClass, UObject* InOuter, const TCH
 	catch( const TCHAR* Error )
 	{
 		// Failed.
-		SafeLoadError( InOuter, LoadFlags, Error, Error );
+		SafeLoadError( InOuter, LoadFlags, Error, TEXT("%s"), Error );
 		return NULL;
 	}
 #endif
@@ -6053,7 +6063,7 @@ void UObject::EndLoad()
 		catch( const TCHAR* Error )
 		{
 			// Any errors here are fatal.
-			GError->Logf( Error );
+			GError->Logf( TEXT("%s"), Error );
 		}
 #endif
 	}

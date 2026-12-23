@@ -6786,10 +6786,9 @@ void UUIObject::NotifyRemovedFromParent( UUIScreenObject* WidgetOwner, TArray<UU
 	}
 
 	// send a "removed child" notification for each of our children so that other widgets in the scene can clear any
-	// references to those children
+	// references to those children (ExclusionSet may point at this array to the end of the function)
+	TArray<UUIObject*> WidgetsBeingRemoved;
 	{
-		TArray<UUIObject*> WidgetsBeingRemoved;
-
 		// note that we intentionally do NOT pass in the ExclusionSet here, as we need to allow objects not in the exclusion
 		// set to clear references to all objects in the exclusion set and vice versa (so we'll need to grab all our children)
 		GetChildren(WidgetsBeingRemoved, TRUE);

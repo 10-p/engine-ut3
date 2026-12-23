@@ -228,12 +228,18 @@ UBOOL UPackageMapSeekFree::SerializeObject( FArchive& Ar, UClass* Class, UObject
 		// Dynamic object.
 		else
 		{
-			if( ChannelIndex<UNetConnection::MAX_CHANNELS
+			if( ChannelIndex>0
+			&&	ChannelIndex<UNetConnection::MAX_CHANNELS
 			&&	Connection->Channels[ChannelIndex]
 			&&	Connection->Channels[ChannelIndex]->ChType==CHTYPE_Actor 
 			&&	!Connection->Channels[ChannelIndex]->Closing )
 			{
 				Object = ((UActorChannel*)Connection->Channels[ChannelIndex])->GetActor();
+				if( Object && !Object->IsA(Class) )
+				{
+					debugf(TEXT("Forged object: got %s, expecting %s"),*Object->GetFullName(),*Class->GetFullName());
+					Object = NULL;
+				}
 			}
 		}
 	}
@@ -803,8 +809,8 @@ void UNetDriver::ReplicateVoicePacket(FVoicePacket* VoicePacket,UNetConnection* 
 	for (INT Index = 0; Index < ClientConnections.Num(); Index++)
 	{
 		UNetConnection* Conn = ClientConnections(Index);
-		// Skip the originating connection
-		if (CameFromConn != Conn)
+		// Skip the originating connection, and those that are not in the game yet
+		if (CameFromConn != Conn && Conn->Actor != NULL)
 		{
 			// See if the sender is muted or not
 			if (Conn->ShouldReplicateVoicePacketFrom(VoicePacket->Sender))

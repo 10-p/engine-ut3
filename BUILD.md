@@ -372,6 +372,31 @@ The window can be sized by its frame. `-inputtrace` logs every window, key and m
   `packages/glue/bin/generate-quickshots.cjs`; a folder without them reads every preview where its record says.
 - Copy the `.pdb` beside the exe to get function names in the engine's crash report.
 
+**On a network.**
+
+- **What comes in is checked.** A length, count or index in a packet, a LAN answer or a package is compared with what
+  holds it before memory is taken or written. A server closes the connection that sent a bad one; a client drops it. A
+  package whose tables do not fit its file is refused with the normal load error.
+  A number that is none, or past 2^63, comes in as 0, and a script's array grows to 64 MB at most, anywhere.
+- **Joining.** A server takes JOIN after a login it accepted, one login and one file request per channel, four split
+  players per connection, and voice from players in the game only.
+- **New connections.** A server on UDP takes 60 new connections per address and minute, then ignores that address until
+  the minute is over: `[IpDrv.TcpNetDriver] MaxConnPerIPPerMinute` (0 or no key is 60, a negative value no limit). The
+  page's driver does not count: its guests come through the front end's broker, without an address.
+- **A server's script** (`appIsServerScript`) starts no programs and no commandlets and chooses no folders: a
+  `FileWriter` writes a plain file name of the type's own extension in the type's own folder, a class's settings go to a
+  plain ini name, a map is travelled to by name, `StartDedicatedServer` is refused, the profile stays where the game
+  started with it, and the settings that name folders (`appIsFolderSetting`) are neither saved nor cleared. This holds
+  while the level comes from a remote server (`GIsNetClient`), and from the first package opened that a server sent (a
+  `.uxx` or `.tmp` file, or anything in the download cache, by any path) until the game exits, since what such a package
+  made can act after the player has left. Installed packages, community maps and mods among them, do not count.
+  Dedicated servers and other local games are not limited.
+- **Always.** The `set` command changes none of the settings that name folders: those are edited in the ini. Only `http`
+  and `https` addresses are opened in a browser. A line break in a section's or a setting's name is written as `_`; one
+  in a value is written as `\n`, and read back.
+- **Unreal Console.** The debug channel (UDP 13500), the remote console (13650) and the statistics channel (UDP 13000)
+  open only with `-remoteconsole` (or `-debugconsoleport=N`): the first two run the commands of anyone who reaches them.
+
 ## The editor
 
 `windows-ref`'s `UT3.exe` has UnrealEd in it: `UT3.exe editor` starts it, `UT3.exe editor DM-Deck.ut3` with a map

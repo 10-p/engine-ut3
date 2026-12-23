@@ -151,7 +151,7 @@ void UDownload::ReceiveData( BYTE* Data, INT Count )
 void UDownload::DownloadError( const TCHAR* InError )
 {
 	// Failure.
-	appStrcpy( Error, InError );
+	appStrncpy( Error, InError, ARRAY_COUNT(Error) );
 }
 
 void UDownload::DownloadDone()
@@ -163,7 +163,7 @@ void UDownload::DownloadDone()
 	}
 	if( SkippedFile )
 	{
-		debugf( TEXT("Skipped download of '%s'"), *Info->Parent->GetName() );
+		debugf( TEXT("Skipped download of '%s'"), *Info->PackageName.ToString() );
 #if PS3
 		extern UBOOL GWriteFilesToHost;
 		UBOOL SavedGWriteFilesToHost = GWriteFilesToHost;
@@ -174,7 +174,7 @@ void UDownload::DownloadDone()
 		GWriteFilesToHost = SavedGWriteFilesToHost;
 #endif
 		TCHAR Msg[MAX_SPRINTF]=TEXT("");
-		appSprintf( Msg, TEXT("Skipped '%s'"), *Info->Parent->GetName() );
+		appStrncpy( Msg, *FString::Printf( TEXT("Skipped '%s'"), *Info->PackageName.ToString() ), ARRAY_COUNT(Msg) );
 		Connection->Driver->Notify->NotifyProgress( PMT_DownloadProgress, LocalizeProgress(TEXT("Success"), TEXT("Engine")), Msg );
 		Connection->Driver->Notify->NotifyReceivedFile( Connection, PackageIndex, TEXT(""), 1 );
 	}

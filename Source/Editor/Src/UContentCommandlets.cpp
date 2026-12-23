@@ -1586,7 +1586,7 @@ void UTestCompressionCommandlet::RunTest(const FFilename& PackageName, ECompress
 	// Load compressed via FArchive
 	Reader = GFileManager->CreateFileReader( *DstPackageFilename );
 
-	Reader->SerializeCompressed( DstBuffer, 0, Flags );
+	Reader->SerializeCompressed( DstBuffer, ReaderTotalSize, Flags );
 	delete Reader;
 	
 	// Load compressed via async IO system.

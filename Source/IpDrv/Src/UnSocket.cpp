@@ -21,7 +21,10 @@ FResolveInfo::FResolveInfo(const TCHAR* InHostName) :
 	bShouldAbandon(FALSE)
 {
 	ErrorBuffer[0] = '\0';
-	appMemcpy(HostName, TCHAR_TO_ANSI(InHostName), appStrlen(InHostName) + 1);
+	// A name longer than any DNS name is cut, and does not resolve.
+	const INT NameLen = Min<INT>(appStrlen(InHostName), ARRAY_COUNT(HostName) - 1);
+	appMemcpy(HostName, TCHAR_TO_ANSI(InHostName), NameLen);
+	HostName[NameLen] = 0;
 	if (GThreadPool != NULL)
 	{
 		// Queue this to our worker thread(s) for resolving
@@ -61,7 +64,7 @@ void FResolveInfo::Dispose(void)
 	{
 		appSprintf(ErrorBuffer, TEXT("Can't find host %s (%s)"), ANSI_TO_TCHAR(HostName),GSocketSubsystem->GetSocketError(ErrorCode));
 		// Allow other threads to see this buffer in an atomic operation
-		appInterlockedExchange((INT*)&Error,(INT)(PTRINT)ErrorBuffer);
+		appInterlockedCompareExchangePointer((void**)&Error,ErrorBuffer,NULL);
 	}
 
 	// Atomicly update our "done" flag

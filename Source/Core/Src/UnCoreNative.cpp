@@ -787,10 +787,11 @@ void UPackage::InitNetInfo(ULinkerLoad* InLinker, INT ExportIndex)
 			checkSlow(InLinker->LinkerRoot == this);
 			// preallocate space for object references
 			// use Reserve() first so that we allocate exactly as much space as we require, none extra
-			NetObjects.Reserve(InLinker->Summary.Generations.Last().NetObjectCount);
-			if( InLinker->Summary.Generations.Last().NetObjectCount > NetObjects.Num() )
+			const INT LastNetObjectCount = InLinker->Summary.Generations.Num() > 0 ? InLinker->Summary.Generations.Last().NetObjectCount : 0;
+			NetObjects.Reserve(LastNetObjectCount);
+			if( LastNetObjectCount > NetObjects.Num() )
 			{
-				NetObjects.AddZeroed(InLinker->Summary.Generations.Last().NetObjectCount - NetObjects.Num());
+				NetObjects.AddZeroed(LastNetObjectCount - NetObjects.Num());
 			}
 			// get how many objects are in each generation from the linker
 			GenerationNetObjectCount.Empty(InLinker->Summary.Generations.Num());
@@ -1107,6 +1108,11 @@ void UComponent::PreSerialize(FArchive& Ar)
 	// load or save the pointer to the template (via class and name of sub object)
 	//@fixme components - this should no longer be necessary
 	Ar << TemplateOwnerClass;
+	if( Ar.IsLoading() && TemplateOwnerClass != NULL && !((UObject*)TemplateOwnerClass)->IsA(UClass::StaticClass()) )
+	{
+		// (a damaged package names something that is no class)
+		TemplateOwnerClass = NULL;
+	}
 
 	// serialize the TemplateName if this component is a subobject of a class default object
 	// or this isn't a persistent array or we're duplicating an object

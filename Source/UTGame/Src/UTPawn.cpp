@@ -647,7 +647,11 @@ FLOAT AUTPawn::GetGravityZ()
 void AUTPawn::setPhysics(BYTE NewPhysics, AActor *NewFloor, FVector NewFloorV)
 {
 	// When in full ragdoll, want in post async work so that any traces in Pre (eg weapons) check against last frames physics bone positions.
-	if(NewPhysics == PHYS_RigidBody && Physics != PHYS_RigidBody)
+	// (a server can say that a pawn has no mesh)
+	if(Mesh == NULL)
+	{
+	}
+	else if(NewPhysics == PHYS_RigidBody && Physics != PHYS_RigidBody)
 	{
 		Mesh->SetTickGroup(TG_PostAsyncWork);
 	}

@@ -8,6 +8,11 @@
 	#define MAX_VOICE_DATA_SIZE 100
 #endif
 
+/** The received packets that wait to be processed, at most */
+#ifndef MAX_REMOTE_VOICE_PACKETS
+	#define MAX_REMOTE_VOICE_PACKETS 256
+#endif
+
 #ifndef MAX_SPLITSCREEN_TALKERS
 	#define MAX_SPLITSCREEN_TALKERS 4
 #endif

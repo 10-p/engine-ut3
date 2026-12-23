@@ -339,6 +339,7 @@ UBOOL					GIsUCCMake						= FALSE;					/* Are we rebuilding script via ucc make?
 UBOOL					GEdSelectionLock				= FALSE;					/* Are selections locked? (you can't select/deselect additional actors) */
 UBOOL					GIsClient						= FALSE;					/* Whether engine was launched as a client */
 UBOOL					GIsServer						= FALSE;					/* Whether engine was launched as a server, true if GIsClient */
+UBOOL					GIsNetClient					= FALSE;					/* Whether the level is a server's (appIsServerScript) */
 UBOOL					GIsCriticalError				= FALSE;					/* An appError() has occured */
 UBOOL					GIsStarted						= FALSE;					/* Whether execution is happening from within main()/WinMain() */
 UBOOL					GIsGuarded						= FALSE;					/* Whether execution is happening within main()/WinMain()'s try/catch handler */

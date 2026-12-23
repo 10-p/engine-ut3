@@ -817,6 +817,12 @@ void UUTUIScene::AppendPersistentSwitches( FString& ExtraSwitches )
 /** Starts a dedicated server. */
 void UUTUIScene::StartDedicatedServer(const FString &TravelURL)
 {
+	if( appIsServerScript() )
+	{
+		debugf( NAME_Warning, TEXT("StartDedicatedServer: refused, a server's script may be asking") );
+		return;
+	}
+
 	FString ExtraSwitches = TEXT(" -log=DedicatedServer.log");
 	AppendPersistentSwitches(ExtraSwitches);
 
@@ -1558,7 +1564,7 @@ void UUTUIScene::DeleteDemo(const FString &DemoFilename)
 {
 	if ( DemoFilename.Right(5) == TEXT(".demo") )
 	{
-		FString FullPath = appGameDir() * TEXT("Demos") * DemoFilename;
+		FString FullPath = appGameDir() * TEXT("Demos") * appScriptFilename( *DemoFilename );
 		if ( GFileManager->Delete(*FullPath, true, false) )
 		{
 			// Remove it from the list

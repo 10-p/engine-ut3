@@ -352,6 +352,14 @@ class UNetConnection : public UPlayer, public FOutputDevice
 	 * @param Package the package to remove
 	 */
 	void RemoveNetPackage(UPackage* Package);
+	/** a client that joins does without one of the server's optional packages: its entry leaves this connection's PackageMap
+	 * @param Guid the package's GUID
+	 */
+	void SkipPackage(const FGuid& Guid);
+	/** adds what the server says about a package to the PackageMap
+	 * @param Info the package's entry
+	 */
+	void AddPackageInfo(const FPackageInfo& Info);
 	/** returns whether the client has initialized the level required for the given object
 	 * @return TRUE if the client has initialized the level the object is in or the object is not in a level, FALSE otherwise
 	 */

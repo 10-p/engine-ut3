@@ -333,6 +333,13 @@ void FHttpDownload::StateReceivingHeader(void)
 			// Read looking for the close of the header (CRLFCRLF)
 			if (ServerSocket->Recv(&ReadData,1,ReadCount))
 			{
+				// (a header has a size)
+				if (ReadCount < 1 || TempBuffer.Len() >= HTTP_MAX_HEADER_SIZE)
+				{
+					debugf(NAME_DevNet,TEXT("FHttpDownload::StateReceivingHeader: No end of the header"));
+					HttpState = HTTP_Error;
+					break;
+				}
 				TempBuffer.AppendChar(ReadData);
 				// See if the header ending is present
 				if (TempBuffer.Len() >= 4 &&
@@ -356,6 +363,16 @@ void FHttpDownload::StateReceivingHeader(void)
 						GSocketSubsystem->GetSocketError());
 					HttpState = HTTP_Error;
 				}
+				// (the rest of the header is waited for here, as long as for a connection)
+				else if (appSeconds() - ConnectionStartTime > 30)
+				{
+					debugf(NAME_DevNet,TEXT("FHttpDownload::StateReceivingHeader() timed out"));
+					HttpState = HTTP_Error;
+				}
+				else
+				{
+					appSleep(0.f);
+				}
 			}
 		}
 	}
@@ -371,6 +388,12 @@ void FHttpDownload::StateReceivingHeader(void)
  */
 void FHttpDownload::StateParsingHeader(void)
 {
+	if (Headers.Num() == 0)
+	{
+		debugf(NAME_DevNet,TEXT("FHttpDownload::StateParsingHeader: Empty header"));
+		HttpState = HTTP_Error;
+		return;
+	}
 	// Get the number code from the header
 	FString Code = Headers(0).Mid(Headers(0).InStr(TEXT(" ")),5);
 	// Was it successful?

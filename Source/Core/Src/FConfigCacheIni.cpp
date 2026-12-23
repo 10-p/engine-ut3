@@ -571,6 +571,12 @@ void FConfigFile::Read( const TCHAR* Filename )
 	}
 }
 
+/** A section's or a setting's name on one line of the file: what follows a line break would be read as another entry. */
+static FString OneLineName( const FString& Name )
+{
+	return Name.Replace( TEXT("\r"), TEXT("_") ).Replace( TEXT("\n"), TEXT("_") );
+}
+
 UBOOL FConfigFile::Write( const TCHAR* Filename )
 {
 	if( !Dirty || NoSave || (ParseParam( appCmdLine(), TEXT("nowrite"))))
@@ -597,7 +603,7 @@ UBOOL FConfigFile::Write( const TCHAR* Filename )
 		// Don't write to file if the config section was downloaded.
 		if ( !Section.IsDownloaded() )
 		{
-			Text += FString::Printf( TEXT("[%s]") LINE_TERMINATOR, *SectionName);
+			Text += FString::Printf( TEXT("[%s]") LINE_TERMINATOR, *OneLineName(SectionName));
 			for( FConfigSection::TConstIterator It2(Section); It2; ++It2 )
 			{
 				const FString& PropertyName = It2.Key();
@@ -609,7 +615,7 @@ UBOOL FConfigFile::Write( const TCHAR* Filename )
 					QuoteString[0] = TEXT('\"');
 				}
 				Text += FString::Printf( TEXT("%s=%s%s%s") LINE_TERMINATOR, 
-					*PropertyName, QuoteString, *PropertyValue.ReplaceCharWithEscapedChar(), QuoteString);
+					*OneLineName(PropertyName), QuoteString, *PropertyValue.ReplaceCharWithEscapedChar(), QuoteString);
 			}
 			Text += LINE_TERMINATOR;
 		}

@@ -39,7 +39,7 @@ FArchive& operator<<( FArchive& Ar, FCompressedChunkInfo& Chunk )
  * @note: the way this code works needs to be in line with FAsyncIOSystemBase::FulfillCompressedRead
  *
  * @param	V		Data pointer to serialize data from/to, or a FileReader if bTreatBufferAsFileReader is TRUE
- * @param	Length	Length of source data if we're saving, unused otherwise
+ * @param	Length	Length of source data if we're saving, size of the destination if we're loading
  * @param	Flags	Flags to control what method to use for [de]compression and optionally control memory vs speed when compressing
  * @param	bTreatBufferAsFileReader TRUE if V is actually an FArchive, which is used when saving to read data - helps to avoid single huge allocations of source data
  */
@@ -76,12 +76,25 @@ void FArchive::SerializeCompressed( void* V, INT Length, ECompressionFlags Flags
 			LoadingCompressionChunkSize = LOADING_COMPRESSION_CHUNK_SIZE;
 		}
 
+		// (what comes out must fit what the caller has made room for, and each chunk the size they are cut to)
+		if( LoadingCompressionChunkSize <= 0 || Summary.UncompressedSize < 0 || Summary.UncompressedSize > MAXINT - LoadingCompressionChunkSize
+		||	Summary.UncompressedSize > Length )
+		{
+			appErrorf( TEXT("Detected data corruption: %i bytes in chunks of %i for a buffer of %i in '%s'"), Summary.UncompressedSize, LoadingCompressionChunkSize, Length, *GetArchiveName().ToString() );
+		}
+
 		// Figure out how many chunks there are going to be based on uncompressed size and compression chunk size.
 		INT	TotalChunkCount	= (Summary.UncompressedSize + LoadingCompressionChunkSize - 1) / LoadingCompressionChunkSize;
 		
+		if( !CheckCount( TotalChunkCount ) )
+		{
+			appErrorf( TEXT("Detected data corruption: %i chunks in '%s'"), TotalChunkCount, *GetArchiveName().ToString() );
+		}
+
 		// Allocate compression chunk infos and serialize them, keeping track of max size of compression chunks used.
 		FCompressedChunkInfo*	CompressionChunks	= new FCompressedChunkInfo[TotalChunkCount];
 		INT						MaxCompressedSize	= 0;
+		INT						UncompressedLeft	= Summary.UncompressedSize;
 		for( INT ChunkIndex=0; ChunkIndex<TotalChunkCount; ChunkIndex++ )
 		{
 			*this << CompressionChunks[ChunkIndex];
@@ -90,6 +103,11 @@ void FArchive::SerializeCompressed( void* V, INT Length, ECompressionFlags Flags
 				CompressionChunks[ChunkIndex].CompressedSize	= BYTESWAP_ORDER32( CompressionChunks[ChunkIndex].CompressedSize );
 				CompressionChunks[ChunkIndex].UncompressedSize	= BYTESWAP_ORDER32( CompressionChunks[ChunkIndex].UncompressedSize );
 			}
+			if( CompressionChunks[ChunkIndex].UncompressedSize < 0 || CompressionChunks[ChunkIndex].UncompressedSize > UncompressedLeft || !CheckCount( CompressionChunks[ChunkIndex].CompressedSize ) )
+			{
+				appErrorf( TEXT("Detected data corruption: chunk %i (%i to %i bytes) in '%s'"), ChunkIndex, CompressionChunks[ChunkIndex].CompressedSize, CompressionChunks[ChunkIndex].UncompressedSize, *GetArchiveName().ToString() );
+			}
+			UncompressedLeft -= CompressionChunks[ChunkIndex].UncompressedSize;
 			MaxCompressedSize = Max( CompressionChunks[ChunkIndex].CompressedSize, MaxCompressedSize );
 		}
 

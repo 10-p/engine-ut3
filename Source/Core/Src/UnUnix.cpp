@@ -230,7 +230,7 @@ void appDebugMessagef( const TCHAR* Fmt, ... )
 	GET_VARARGS( TempStr, ARRAY_COUNT(TempStr), ARRAY_COUNT(TempStr)-1, Fmt, Fmt );
 	if( GIsUnattended == TRUE )
 	{
-		debugf(TempStr);
+		debugf(TEXT("%s"), TempStr);
 	}
 	else
 	{
@@ -247,7 +247,7 @@ VARARG_BODY( UBOOL, appMsgf, const TCHAR*, VARARG_EXTRA(EAppMsgType Type) )
 	{
 		if (GWarn)
 		{
-			warnf(TempStr);
+			warnf(TEXT("%s"), TempStr);
 		}
 
 		switch(Type)
@@ -318,7 +318,7 @@ STUBBED("use strerror(errno) here?");
 	appSprintf( TempStr, TEXT("GetLastError : %d\n\n%s"), GetLastError(), appGetSystemErrorMessage() );
 	if( GIsUnattended == TRUE )
 	{
-		appErrorf(TempStr);
+		appErrorf(TEXT("%s"), TempStr);
 	}
 	else
 	{
@@ -440,6 +440,7 @@ void *appCreateProc( const TCHAR* URL, const TCHAR* Parms )
 {
 #if 1
     STUBBED("Launch process");
+    return NULL;
 #else
 	debugf( NAME_Log, TEXT("CreateProc %s %s"), URL, Parms );
 

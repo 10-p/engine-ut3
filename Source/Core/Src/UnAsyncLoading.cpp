@@ -809,6 +809,13 @@ void FAsyncIOSystemBase::FulfillCompressedRead( const FAsyncIORequest& IORequest
 	}
 
 	INT						CompressionChunkSize	= HeaderData[1];
+	if( CompressionChunkSize <= 0 || IORequest.UncompressedSize < 0 || IORequest.UncompressedSize > MAXINT - CompressionChunkSize )
+	{
+		appErrorf( TEXT("Detected data corruption [chunk size] trying to read %i bytes at offset %i from '%s'. Please delete file and recook."),
+			IORequest.UncompressedSize, 
+			IORequest.Offset ,
+			*IORequest.FileName );
+	}
 	
 	// handle old packages that don't have the chunk size in the header, in which case
 	// we can use the old hardcoded size
@@ -864,10 +871,15 @@ void FAsyncIOSystemBase::FulfillCompressedRead( const FAsyncIORequest& IORequest
 
 	// Figure out maximum size of compressed data chunk.
 	INT MaxCompressedSize = 0;
+	INT UncompressedLeft = IORequest.UncompressedSize;
 	for (INT ChunkIndex = 1; ChunkIndex < TotalChunkCount; ChunkIndex++)
 	{
 		MaxCompressedSize = Max(MaxCompressedSize, CompressionChunks[ChunkIndex].CompressedSize);
 		check( CompressionChunks[ChunkIndex].UncompressedSize <= CompressionChunkSize );
+		// (the chunks fill the request's buffer and no more)
+		check( CompressionChunks[ChunkIndex].UncompressedSize >= 0 && CompressionChunks[ChunkIndex].UncompressedSize <= UncompressedLeft );
+		check( CompressionChunks[ChunkIndex].CompressedSize >= 0 && CompressionChunks[ChunkIndex].CompressedSize <= IORequest.Size );
+		UncompressedLeft -= CompressionChunks[ChunkIndex].UncompressedSize;
 	}
 
 	INT Padding = 0;

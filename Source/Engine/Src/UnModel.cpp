@@ -124,6 +124,13 @@ void UModel::Serialize( FArchive& Ar )
 	Ar << Surfs;
 	Verts.BulkSerialize( Ar );
 	Ar << NumSharedSides << NumZones;
+	if( Ar.IsLoading() && (NumZones<0 || NumZones>FBspNode::MAX_ZONES) )
+	{
+		// more zones than a level can have
+		Ar.SetInError();
+		NumZones = 0;
+		return;
+	}
 	for( INT i=0; i<NumZones; i++ )
 	{
 		Ar << Zones[i];

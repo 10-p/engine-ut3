@@ -863,7 +863,7 @@ void UWorld::VerifyNavList( const TCHAR* DebugTxt, ANavigationPoint* IngoreNav )
 	}
 	if (ListErrorCount != 0)
 	{
-		debugf( DebugTxt );
+		debugf( TEXT("%s"), DebugTxt );
 		debugf(NAME_Warning,TEXT("%d errors found, currently loaded levels:"),ListErrorCount);
 		for (INT Idx = 0; Idx < GWorld->Levels.Num(); Idx++)
 		{
@@ -3107,7 +3107,7 @@ UBOOL UWorld::VerifyPackageInfo(FPackageInfo& Info)
 	// on success, update the entry in the package map
 	if (NetDriver->ServerConnection->State != USOCK_Closed)
 	{
-		NetDriver->ServerConnection->PackageMap->AddPackageInfo(Info);
+		NetDriver->ServerConnection->AddPackageInfo(Info);
 	}
 
 	return TRUE;
@@ -3203,7 +3203,7 @@ void UWorld::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			FPackageInfo Info(NULL);
 			Connection->ParsePackageInfo(Text, Info);
 			// add to the packagemap immediately even if we can't verify it to guarantee its place in the list as it needs to match the server
-			Connection->PackageMap->AddPackageInfo(Info);
+			Connection->AddPackageInfo(Info);
 			// it's important to verify packages in order so that we're not reshuffling replicated indices during gameplay, so don't try if there are already others pending
 			if (Connection->PendingPackageInfos.Num() > 0 || !VerifyPackageInfo(Info))
 			{
@@ -3341,18 +3341,9 @@ void UWorld::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 		{
 			FGuid Guid(0,0,0,0);
 			Parse( Text, TEXT("GUID=" ), Guid );
-			if( Connection->PackageMap )
-			{
-				for( INT i=0;i<Connection->PackageMap->List.Num();i++ )
-					if( Connection->PackageMap->List(i).Guid == Guid )
-					{
-						debugf(NAME_DevNet, TEXT("User skipped download of '%s'"), *Connection->PackageMap->List(i).PackageName.ToString());
-						Connection->PackageMap->List.Remove(i);
-						break;
-					}
-			}
+			Connection->SkipPackage( Guid );
 		}
-		else if( ParseCommand(&Text,TEXT("LOGIN")) )
+		else if( ParseCommand(&Text,TEXT("LOGIN")) && !Connection->bWelcomed )
 		{
 			// Admit or deny the player here.
 			if (!Parse(Text,TEXT("RESPONSE="), Connection->ClientResponse))
@@ -3387,7 +3378,8 @@ void UWorld::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			}
 			WelcomePlayer( Connection );
 		}
-		else if( ParseCommand(&Text,TEXT("JOIN")) && !Connection->Actor )
+		// (the welcome is the server's answer to a login it accepts)
+		else if( ParseCommand(&Text,TEXT("JOIN")) && !Connection->Actor && Connection->bWelcomed )
 		{
 			// verify that the client informed us about all its packages
 			/* @fixme: can't do this because if we're in the middle of loading, we could've recently sent some packages and therefore there's no way the client would pass this
@@ -3446,6 +3438,13 @@ void UWorld::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 		// Handle server-side request for spawning a new controller using a child connection.
 		else if (ParseCommand(&Text, TEXT("JOINSPLIT")))
 		{
+			// A split player joins beside the connection's own
+			if( Connection->Actor == NULL || Connection->Children.Num() >= MAX_SPLITSCREEN_TALKERS - 1 )
+			{
+				debugf(NAME_DevNet, TEXT("JOINSPLIT: refused, %i split players"), Connection->Children.Num());
+				return;
+			}
+
 			FString SplitRequestURL = Connection->RequestURL;
 
 			// create a child network connection using the existing connection for its parent

@@ -2150,7 +2150,7 @@ VARARG_BODY(void, USequence::ScriptWarnf, const TCHAR*, VARARG_NONE)
 		};
 		Buffer[Result] = 0;
 		// dump it to the main log as a warning
-		debugf(NAME_Warning,Buffer);
+		debugf(NAME_Warning,TEXT("%s"),Buffer);
 		// dump it to the kismet log as well
 		OutFile->Serialize(*FString::Printf(TEXT("[%2.3f] %s"),GWorld ? GWorld->GetWorldInfo()->TimeSeconds : 0.f,Buffer), NAME_Warning);
 		OutFile->Flush();

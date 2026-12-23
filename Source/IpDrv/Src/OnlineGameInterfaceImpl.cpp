@@ -224,7 +224,7 @@ void UOnlineGameInterfaceImpl::AppendGameSettingsToPacket(FNboSerializeToBuffer&
 	{
 		Packet << InGameSettings->LocalizedSettings(Index);
 #if DEBUG_LAN_BEACON
-		debugf(NAME_DevOnline,*BuildContextString(InGameSettings,InGameSettings->LocalizedSettings(Index)));
+		debugf(NAME_DevOnline,TEXT("%s"),*BuildContextString(InGameSettings,InGameSettings->LocalizedSettings(Index)));
 #endif
 	}
 	// Next, add the number of properties involved
@@ -235,7 +235,7 @@ void UOnlineGameInterfaceImpl::AppendGameSettingsToPacket(FNboSerializeToBuffer&
 	{
 		Packet << InGameSettings->Properties(Index);
 #if DEBUG_LAN_BEACON
-		debugf(NAME_DevOnline,*BuildPropertyString(InGameSettings,InGameSettings->Properties(Index)));
+		debugf(NAME_DevOnline,TEXT("%s"),*BuildPropertyString(InGameSettings,InGameSettings->Properties(Index)));
 #endif
 	}
 }
@@ -288,7 +288,7 @@ void UOnlineGameInterfaceImpl::ReadGameSettingsFromPacket(FNboSerializeFromBuffe
 	INT NumContexts = 0;
 	// First, read the number contexts involved, so we can presize the array
 	Packet >> NumContexts;
-	if (Packet.HasOverflow() == FALSE)
+	if (Packet.CheckCount(NumContexts))
 	{
 		InGameSettings->LocalizedSettings.Empty(NumContexts);
 		InGameSettings->LocalizedSettings.AddZeroed(NumContexts);
@@ -300,13 +300,13 @@ void UOnlineGameInterfaceImpl::ReadGameSettingsFromPacket(FNboSerializeFromBuffe
 	{
 		Packet >> InGameSettings->LocalizedSettings(Index);
 #if DEBUG_LAN_BEACON
-		debugf(NAME_DevOnline,*BuildContextString(InGameSettings,InGameSettings->LocalizedSettings(Index)));
+		debugf(NAME_DevOnline,TEXT("%s"),*BuildContextString(InGameSettings,InGameSettings->LocalizedSettings(Index)));
 #endif
 	}
 	INT NumProps = 0;
 	// Next, read the number of properties involved for array presizing
 	Packet >> NumProps;
-	if (Packet.HasOverflow() == FALSE)
+	if (Packet.CheckCount(NumProps))
 	{
 		InGameSettings->Properties.Empty(NumProps);
 		InGameSettings->Properties.AddZeroed(NumProps);
@@ -318,7 +318,7 @@ void UOnlineGameInterfaceImpl::ReadGameSettingsFromPacket(FNboSerializeFromBuffe
 	{
 		Packet >> InGameSettings->Properties(Index);
 #if DEBUG_LAN_BEACON
-		debugf(NAME_DevOnline,*BuildPropertyString(InGameSettings,InGameSettings->Properties(Index)));
+		debugf(NAME_DevOnline,TEXT("%s"),*BuildPropertyString(InGameSettings,InGameSettings->Properties(Index)));
 #endif
 	}
 	// If there was an overflow, treat the string settings/properties as broken

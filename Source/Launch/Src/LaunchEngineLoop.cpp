@@ -1682,8 +1682,12 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	// create global debug communications object (for talking to UnrealConsole)
 //#if CONSOLE
 #if !FINAL_RELEASE && !SHIPPING_PC_GAME && WITH_UE3_NETWORKING && !PLATFORM_WEB
-	GDebugChannel = new FDebugServer();
-	GDebugChannel->Init(DefaultDebugChannelReceivePort, DefaultDebugChannelSendPort);
+	// (it runs the commands of anyone who reaches its port: opened only on request, as the remote console in it)
+	if( FDebugServer::IsRequested() )
+	{
+		GDebugChannel = new FDebugServer();
+		GDebugChannel->Init(DefaultDebugChannelReceivePort, DefaultDebugChannelSendPort);
+	}
 #endif
 //#endif
 
@@ -2173,7 +2177,7 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 					SET_WARN_COLOR(COLOR_RED);
 					for(INT I = 0; I < Min(50, GWarn->Errors.Num()); I++)
 					{
-						warnf((TCHAR*)GWarn->Errors(I).GetCharArray().GetData());
+						warnf(TEXT("%s"), (TCHAR*)GWarn->Errors(I).GetCharArray().GetData());
 					}
 					if (GWarn->Errors.Num() > 50)
 					{
@@ -2184,7 +2188,7 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 					SET_WARN_COLOR(COLOR_YELLOW);
 					for(INT I = 0; I < Min(50, GWarn->Warnings.Num()); I++)
 					{
-						warnf((TCHAR*)GWarn->Warnings(I).GetCharArray().GetData());
+						warnf(TEXT("%s"), (TCHAR*)GWarn->Warnings(I).GetCharArray().GetData());
 					}
 					if (GWarn->Warnings.Num() > 50)
 					{

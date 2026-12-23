@@ -233,6 +233,7 @@ class UFileChannel : public UChannel
 	FArchive*			SendFileAr;		 // File being sent.
 	TCHAR				SrcFilename[256];// Filename being sent.
 	INT					PackageIndex;	 // Index of package in map.
+	FGuid				PackageGuid;	 // GUID of the package being sent.
 	INT					SentData;		 // Number of bytes sent.
 
 	// Constructor.
@@ -256,6 +257,8 @@ class UFileChannel : public UChannel
 	// UFileChannel interface.
 	FString Describe();
 	void Tick();
+	/** Closes the file being sent, if any: nothing more of it goes out. */
+	void CloseFile();
 
 protected:
 	/** cleans up channel structures and NULLs references to the channel */

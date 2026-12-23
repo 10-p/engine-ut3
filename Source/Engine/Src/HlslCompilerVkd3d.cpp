@@ -86,14 +86,14 @@ static void Vkd3dReadConstantTable( const DWORD* Tokens, INT NumTokens, FShaderP
 				{
 					continue;
 				}
-				const TCHAR* Name = ANSI_TO_TCHAR( (const ANSICHAR*)(Table + NameOffset) );
+				const FString Name = ANSI_TO_TCHAR( (const ANSICHAR*)(Table + NameOffset) );
 				if( RegisterSet == 3 /* a sampler */ )
 				{
-					ParameterMap.AddParameterAllocation( Name, 0, RegisterIndex, RegisterCount, RegisterIndex );
+					ParameterMap.AddParameterAllocation( *Name, 0, RegisterIndex, RegisterCount, RegisterIndex );
 				}
 				else
 				{
-					ParameterMap.AddParameterAllocation( Name, 0, RegisterIndex * sizeof(FLOAT) * 4, RegisterCount * sizeof(FLOAT) * 4, 0 );
+					ParameterMap.AddParameterAllocation( *Name, 0, RegisterIndex * sizeof(FLOAT) * 4, RegisterCount * sizeof(FLOAT) * 4, 0 );
 				}
 			}
 		}

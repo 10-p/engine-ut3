@@ -519,7 +519,7 @@ void FOutputDeviceAnsiError::Serialize( const TCHAR* Msg, enum EName Event )
 		GIsCriticalError = 1;
 		ErrorType        = Event;
 		debugf( NAME_Critical, TEXT("appError called:") );
-		debugf( NAME_Critical, Msg );
+		debugf( NAME_Critical, TEXT("%s"), Msg );
 
 #if PLATFORM_LINUX
 		// The stack of the thread that called it, with functions, files and lines: on the terminal and in the log.

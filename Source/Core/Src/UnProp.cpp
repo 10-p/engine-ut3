@@ -190,11 +190,11 @@ UBOOL UProperty::ValidateImportFlags( DWORD PortFlags, FOutputDevice* ErrorHandl
 
 		if( ErrorHandler != NULL )
 		{
-			ErrorHandler->Logf( *ErrorMsg );
+			ErrorHandler->Logf( TEXT("%s"), *ErrorMsg );
 		}
 		else
 		{
-			GWarn->Logf( NAME_Warning, *ErrorMsg );
+			GWarn->Logf( NAME_Warning, TEXT("%s"), *ErrorMsg );
 		}
 
 		bResult = FALSE;
@@ -1354,9 +1354,18 @@ void UFloatProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes,
 {
 	Ar << *(FLOAT*)Value;
 }
+/** A number on its way over the network: what comes in and is none, or is past 2^63, is 0. */
+static void NetSerializeFloat( FArchive& Ar, FLOAT& Value )
+{
+	Ar << Value;
+	if( Ar.IsLoading() && (*(DWORD*)&Value & 0x7fffffff) >= 0x5f000000 )
+	{
+		Value = 0.f;
+	}
+}
 UBOOL UFloatProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const
 {
-	Ar << *(FLOAT*)Data;
+	NetSerializeFloat( Ar, *(FLOAT*)Data );
 	return 1;
 }
 FString UFloatProperty::GetCPPType( FString* ExtendedTypeText/*=NULL*/, DWORD CPPExportFlags/*=0*/ ) const
@@ -1673,7 +1682,19 @@ void UObjectProperty::SerializeItem( FArchive& Ar, void* Value, INT MaxReadBytes
 }
 UBOOL UObjectProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* Data ) const
 {
-	return Map->SerializeObject( Ar, PropertyClass, *(UObject**)Data );
+	const UBOOL Result = Map->SerializeObject( Ar, PropertyClass, *(UObject**)Data );
+
+	// A class that comes in is one the variable may hold.
+	if( Ar.IsLoading() && *(UObject**)Data && PropertyClass==UClass::StaticClass() && GetClass()->IsChildOf(UClassProperty::StaticClass()) )
+	{
+		UClass* MetaClass = ((UClassProperty*)this)->MetaClass;
+		if( MetaClass && !(*(UClass**)Data)->IsChildOf(MetaClass) )
+		{
+			debugf( NAME_DevNet, TEXT("Received %s for %s"), *(*(UObject**)Data)->GetFullName(), *GetFullName() );
+			*(UObject**)Data = NULL;
+		}
+	}
+	return Result;
 }
 void UObjectProperty::Serialize( FArchive& Ar )
 {
@@ -3869,7 +3890,9 @@ UBOOL UStructProperty::NetSerializeItem( FArchive& Ar, UPackageMap* Map, void* D
 			}
 		}
 
-		Ar << Q.X << Q.Y << Q.Z;
+		NetSerializeFloat( Ar, Q.X );
+		NetSerializeFloat( Ar, Q.Y );
+		NetSerializeFloat( Ar, Q.Z );
 		if ( Ar.IsLoading() )
 		{
 			const FLOAT XYZMagSquared = (Q.X*Q.X + Q.Y*Q.Y + Q.Z*Q.Z);

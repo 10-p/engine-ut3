@@ -342,7 +342,7 @@ void appDebugMessagef( const TCHAR* Fmt, ... )
 	GET_VARARGS( TempStr, ARRAY_COUNT(TempStr), ARRAY_COUNT(TempStr)-1, Fmt, Fmt );
 	if( GIsUnattended == TRUE )
 	{
-		debugf(TempStr);
+		debugf(TEXT("%s"), TempStr);
 	}
 	else
 	{
@@ -358,7 +358,7 @@ VARARG_BODY( UBOOL, appMsgf, const TCHAR*, VARARG_EXTRA(EAppMsgType Type) )
 	{
 		if (GWarn)
 		{
-			warnf(TempStr);
+			warnf(TEXT("%s"), TempStr);
 		}
 
 		switch(Type)
@@ -423,7 +423,7 @@ void appGetLastError( void )
 	appSprintf( TempStr, TEXT("GetLastError : %d\n\n%s"), GetLastError(), appGetSystemErrorMessage() );
 	if( GIsUnattended == TRUE )
 	{
-		appErrorf(TempStr);
+		appErrorf(TEXT("%s"), TempStr);
 	}
 	else
 	{
@@ -516,6 +516,16 @@ FString appSystemTimeString( void )
 //
 void appLaunchURL( const TCHAR* URL, const TCHAR* Parms, FString* Error )
 {
+	// Web pages, and the game's own programs unless a server's script may ask.
+	if( !appIsWebURL(URL) && (appIsServerScript() || appStrchr(URL,':')) )
+	{
+		debugf( NAME_Warning, TEXT("Not opening %s: not a web address"), URL );
+		if( Error )
+		{
+			*Error = LocalizeError(TEXT("UrlFailed"),TEXT("Core"));
+		}
+		return;
+	}
 	debugf( NAME_Log, TEXT("LaunchURL %s %s"), URL, Parms?Parms:TEXT("") );
 	INT Code = (INT)TCHAR_CALL_OS(ShellExecuteW(NULL,TEXT("open"),URL,Parms?Parms:TEXT(""),TEXT(""),SW_SHOWNORMAL),ShellExecuteA(NULL,"open",TCHAR_TO_ANSI(URL),Parms?TCHAR_TO_ANSI(Parms):"","",SW_SHOWNORMAL));
 	if( Error )

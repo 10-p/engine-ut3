@@ -23,6 +23,8 @@ enum EHTTPState
 
 #define HTTP_GET_COMMAND TEXT("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: UE3-%s\r\nConnection: close\r\n\r\n")
 #define HTTP_BUFFER_SIZE 1024
+/** The longest header an answer may have */
+#define HTTP_MAX_HEADER_SIZE 16384
 
 /**
  * Class for GET-ing a file via HTTP and writing the results into an archive

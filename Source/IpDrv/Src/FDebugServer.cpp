@@ -327,7 +327,12 @@ void FDebugServer::FListenerRunnable::ProcessPacket(FIpAddr SrcAddr,
 	{
 		//@TODO - Do correct platform byteswapping
 		INT Len = (DWORD(Data[2]) << 24) | (DWORD(Data[3]) << 16) | (DWORD(Data[4]) << 8) | DWORD(Data[5]);
-		DebugServer->OnReceiveText(SrcAddr, (ANSICHAR*)(Data+6), Len );
+		// (the text is what the packet holds, and ends in a zero)
+		ANSICHAR Text[512];
+		Len = Clamp<INT>( Len, 0, Count-6 );
+		appMemcpy( Text, Data+6, Len );
+		Text[Len] = 0;
+		DebugServer->OnReceiveText(SrcAddr, Text, Len );
 	}
 
 	else
@@ -336,6 +341,12 @@ void FDebugServer::FListenerRunnable::ProcessPacket(FIpAddr SrcAddr,
 		debugfSuppressed(NAME_DevStats,TEXT("Unknown request of size %d from %s"),Count,
 			*SrcAddr.ToString(TRUE));
 	}
+}
+
+UBOOL FDebugServer::IsRequested()
+{
+	INT Port = 0;
+	return ParseParam(appCmdLine(), TEXT("remoteconsole")) || Parse(appCmdLine(), TEXT("debugconsoleport="), Port);
 }
 
 void FDebugServer::OnReceiveText(const FIpAddr& SrcAddr, const ANSICHAR* Characters, INT Length)

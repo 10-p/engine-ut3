@@ -5121,9 +5121,9 @@ void UCookPackagesCommandlet::GenerateSHAHashes()
 				warnf(TEXT("  Decompressing %s"), *Filename);
 				Contents.Add(UncompressedSize);
 #if WITH_LZO
-				Reader->SerializeCompressed(Contents.GetData(), 0, COMPRESS_LZO);
+				Reader->SerializeCompressed(Contents.GetData(), Contents.Num(), COMPRESS_LZO);
 #else	//#if WITH_LZO
-				Reader->SerializeCompressed(Contents.GetData(), 0, COMPRESS_ZLIB);
+				Reader->SerializeCompressed(Contents.GetData(), Contents.Num(), COMPRESS_ZLIB);
 #endif	//#if WITH_LZO
 				delete Reader;
 			}

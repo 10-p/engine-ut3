@@ -436,7 +436,7 @@ void AUTPlayerController::ClipChar()
 			appClipboardCopy(*CharText);
 
 			FString OutputMessage = CharText + FString(TEXT(" -> CLIPBOARD"));
-			debugf(*OutputMessage);
+			debugf(TEXT("%s"), *OutputMessage);
 			ULocalPlayer* LP = Cast<ULocalPlayer>(Player);
 			{
 				if(LP && LP->ViewportClient && LP->ViewportClient->ViewportConsole)
@@ -515,7 +515,7 @@ void AUTPlayerController::CharPolyCount()
 		}
 	}
 
-	debugf(*OutputMessage);
+	debugf(TEXT("%s"), *OutputMessage);
 	ULocalPlayer* LP = Cast<ULocalPlayer>(Player);
 	{
 		if(LP && LP->ViewportClient && LP->ViewportClient->ViewportConsole)

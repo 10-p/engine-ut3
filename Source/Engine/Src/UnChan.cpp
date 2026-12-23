@@ -988,7 +988,8 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 	FClassNetCache* ClassCache = NULL;
 	if( Actor==NULL )
 	{
-		if( !Bunch.bOpen )
+		// (only a server opens actor channels)
+		if( !Bunch.bOpen || Connection->Driver->ServerConnection == NULL )
 		{
 			debugfSuppressed(NAME_DevNetTraffic, TEXT("New actor channel received non-open packet: %i/%i/%i"),Bunch.bOpen,Bunch.bClose,Bunch.bReliable);
 			return;
@@ -998,10 +999,17 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 		UObject* Object;
 		Bunch << Object;
 		AActor* InActor = Cast<AActor>( Object );
-		if (InActor == NULL)
+		if (InActor == NULL || Connection->PackageMap->GetClassNetCache(InActor->GetClass()) == NULL)
 		{
 			// We are unsynchronized. Instead of crashing, let's try to recover.
 			warnf(TEXT("Received invalid actor class on channel %i"), ChIndex);
+			Broken = 1;
+			return;
+		}
+		if (!InActor->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) && !InActor->bStatic && !InActor->bNoDelete)
+		{
+			// Only persistent actors are sent by reference: this one has another channel
+			debugf(NAME_DevNet, TEXT("Received a reference to %s for a new channel"), *InActor->GetFullName());
 			Broken = 1;
 			return;
 		}
@@ -1012,17 +1020,19 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 			FRotator Rotation(0,0,0);
 			SerializeCompressedInitial(Bunch, Location, Rotation, InActor->bNetInitialRotation, NULL);
 
-			InActor = GWorld->SpawnActor(InActor->GetClass(), NAME_None, Location, Rotation, InActor, 1, 1, NULL, NULL, 1); 
+			UClass* SpawnClass = InActor->GetClass();
+			InActor = GWorld->SpawnActor(SpawnClass, NAME_None, Location, Rotation, InActor, 1, 1, NULL, NULL, 1); 
 			bJustSpawned = 1;
 			if ( !InActor )
 			{
-				debugf(TEXT("Couldn't spawn %s replicated from server"), *ActorClass->GetName());
+				debugf(TEXT("Couldn't spawn %s replicated from server"), *SpawnClass->GetName());
+				Broken = 1;
+				return;
 			}
 			else if ( InActor->bDeleteMe )
 			{
 				debugf(TEXT("Client received and deleted instantly %s"),*InActor->GetName());
 			}
-			check(InActor);
 		}
 		debugfSuppressed( NAME_DevNetTraffic, TEXT("      Spawn %s:"), *InActor->GetFullName() );
 		SetChannelActor( InActor );
@@ -1111,6 +1121,13 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 			BYTE Element=0;
 			if( It->ArrayDim != 1 )
 				Bunch << Element;
+			if( Element >= It->ArrayDim )
+			{
+				// Not an element of this property.
+				debugf( NAME_DevNet, TEXT("Received element %i of %s in %s"), (INT)Element, *It->GetName(), *Actor->GetFullName() );
+				Bunch.SetInError();
+				return;
+			}
 
 			// Pointer to destiation.
 			BYTE* DestActor  = (BYTE*)Actor;
@@ -1280,7 +1297,7 @@ void UActorChannel::ReplicateActor()
 	if (bIsReplicatingActor)
 	{
 		FString Error(FString::Printf(TEXT("Attempt to replicate '%s' while already replicating that Actor!"), *Actor->GetName()));
-		debugf(*Error);
+		debugf(TEXT("%s"), *Error);
 		appErrorfSlow(*Error);
 		return;
 	}
@@ -1625,14 +1642,18 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 	if( OpenedLocally )
 	{
 		// Receiving a file sent from the other side.  If Bunch.GetNumBytes()==0, it means the server refused to send the file.
-		Download->ReceiveData( Bunch.GetData(), Bunch.GetNumBytes() );
+		if( Download != NULL )
+		{
+			Download->ReceiveData( Bunch.GetData(), Bunch.GetNumBytes() );
+		}
 	}
 	else
 	{
 		if( !Connection->Driver->AllowDownloads )
 		{
 			// Refuse the download by sending a 0 bunch.
-			debugf( NAME_DevNet, *LocalizeError(TEXT("NetInvalid"),TEXT("Engine")) );
+			debugf( NAME_DevNet, TEXT("%s"), *LocalizeError(TEXT("NetInvalid"),TEXT("Engine")) );
+			CloseFile();
 			FOutBunch Bunch( this, 1 );
 			SendBunch( &Bunch, 0 );
 			return;
@@ -1646,11 +1667,12 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 				// User cancelled optional file download.
 				// Remove it from the package map
 				debugf( TEXT("User skipped download of '%s'"), SrcFilename );
-				Connection->PackageMap->List.Remove( PackageIndex );
+				Connection->SkipPackage( PackageGuid );
+				CloseFile();
 				return;
 			}
 		}
-		else
+		else if( !*SrcFilename )	// One request for each channel.
 		{
 			// Request to send a file.
 			FGuid Guid;
@@ -1681,6 +1703,7 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 									// Accepted! Now initiate file sending.
 									debugf( NAME_DevNet, LocalizeSecure(LocalizeProgress(TEXT("NetSend"),TEXT("Engine")), SrcFilename) );
 									PackageIndex = i;
+									PackageGuid = Guid;
 									return;
 								}
 							}
@@ -1696,12 +1719,23 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 		}
 
 		// Illegal request; refuse it by closing the channel.
-		debugf( NAME_DevNet, *LocalizeError(TEXT("NetInvalid"),TEXT("Engine")) );
+		debugf( NAME_DevNet, TEXT("%s"), *LocalizeError(TEXT("NetInvalid"),TEXT("Engine")) );
+		CloseFile();
 		FOutBunch Bunch( this, 1 );
 		SendBunch( &Bunch, 0 );
 	}
 }
 #endif	//#if WITH_UE3_NETWORKING
+
+/** Closes the file being sent, if any: nothing more of it goes out. */
+void UFileChannel::CloseFile()
+{
+	if( SendFileAr != NULL )
+	{
+		delete SendFileAr;
+		SendFileAr = NULL;
+	}
+}
 
 void UFileChannel::Tick()
 {
@@ -1718,6 +1752,13 @@ void UFileChannel::Tick()
 		// get the filesize (we can't use the PackageInfo's size, because this may be a streaming texture pacakge
 		// and so the size will be zero
 		INT FileSize = SendFileAr->TotalSize();
+
+		// (the first chunk holds the size whole)
+		if( SentData == 0 && Size < (INT)sizeof(INT) )
+		{
+			Connection->FlushNet();
+			break;
+		}
 
 		INT Remaining = (sizeof(INT) + FileSize) - SentData;
 		FOutBunch Bunch( this, Size>=Remaining );
@@ -1762,12 +1803,7 @@ void UFileChannel::Tick()
 /** cleans up channel structures and NULLs references to the channel */
 void UFileChannel::CleanUp()
 {
-	// Close the file.
-	if (SendFileAr != NULL)
-	{
-		delete SendFileAr;
-		SendFileAr = NULL;
-	}
+	CloseFile();
 
 	// Notify that the receive succeeded or failed.
 	if (OpenedLocally && Download != NULL)
@@ -1781,7 +1817,6 @@ void UFileChannel::CleanUp()
 
 FString UFileChannel::Describe()
 {
-	FPackageInfo& Info = Connection->PackageMap->List( PackageIndex );
 	return FString::Printf
 	(
 		TEXT("File='%s', %s=%i "),
@@ -1805,6 +1840,13 @@ FArchive& operator<<(FArchive& Ar,FVoicePacket& VoicePacket)
 {
 	Ar << (QWORD&)VoicePacket.Sender;
 	Ar << VoicePacket.Length;
+	if (VoicePacket.Length > MAX_VOICE_DATA_SIZE)
+	{
+		// More than a packet holds
+		VoicePacket.Length = 0;
+		Ar.SetInError();
+		return Ar;
+	}
 	Ar.Serialize(VoicePacket.Buffer,VoicePacket.Length);
 	return Ar;
 }
@@ -1817,6 +1859,11 @@ FArchive& operator<<(FArchive& Ar,FVoicePacket& VoicePacket)
  */
 void UVoiceChannel::ReceivedBunch(FInBunch& Bunch)
 {
+	// A server takes voice from players only
+	if (Connection->Driver->ServerConnection == NULL && Connection->Actor == NULL)
+	{
+		return;
+	}
 	while (Bunch.IsError() == FALSE)
 	{
 		// Construct a new voice packet with ref counting
@@ -1826,6 +1873,12 @@ void UVoiceChannel::ReceivedBunch(FInBunch& Bunch)
 		{
 			// Now add the packet to the list to process
 			GVoiceData.RemotePackets.AddItem(VoicePacket);
+			// The oldest go when nobody takes them
+			if (GVoiceData.RemotePackets.Num() > MAX_REMOTE_VOICE_PACKETS)
+			{
+				GVoiceData.RemotePackets(0)->DecRef();
+				GVoiceData.RemotePackets.Remove(0);
+			}
 			// Send this packet to other clients as needed if we are a server
 			if (Connection->Driver->ServerConnection == NULL)
 			{

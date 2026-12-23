@@ -394,7 +394,7 @@ protected:
 		// Avoid calling appRealloc( NULL, 0 ) as ANSI C mandates returning a valid pointer which is not what we want.
 		if( Data || ArrayMax )
 		{
-			checkSlow(((QWORD)ArrayMax*(QWORD)ElementSize < (QWORD)INT_MAX));
+			check(((QWORD)ArrayMax*(QWORD)ElementSize < (QWORD)INT_MAX));
 			Data = appRealloc( Data, ArrayMax*ElementSize, Alignment );
 		}
 	}
@@ -639,9 +639,12 @@ public:
 		{
 			// Serialize simple bytes which require no construction or destruction.
 			Ar << A.ArrayNum;
-			check( A.ArrayNum >= 0 );
 			if( Ar.IsLoading() )
 			{
+				if( !Ar.CheckCount( A.ArrayNum ) )
+				{
+					A.ArrayNum = 0;
+				}
 				A.ArrayMax = A.ArrayNum;
 				A.Realloc( sizeof(T), Alignment );
 			}
@@ -652,6 +655,10 @@ public:
 			// Load array.
 			INT NewNum;
 			Ar << NewNum;
+			if( !Ar.CheckCount( NewNum ) )
+			{
+				NewNum = 0;
+			}
 			A.Empty( NewNum );
 			for( INT i=0; i<NewNum; i++ )
 			{
@@ -725,6 +732,10 @@ public:
 				// for detailed documentation on limitations and implications.
 				INT NewArrayNum;
 				Ar << NewArrayNum;
+				if( !Ar.CheckCount( NewArrayNum ) || (NewArrayNum > 0 && !Ar.CheckCount( NewArrayNum > MAXINT / (INT)sizeof(T) ? INDEX_NONE : NewArrayNum * (INT)sizeof(T) )) )
+				{
+					NewArrayNum = 0;
+				}
 				Empty( NewArrayNum );
 				Add( NewArrayNum );
 				Ar.Serialize( GetData(), NewArrayNum * sizeof(T) );
@@ -968,6 +979,10 @@ public:
 			Ar << A.ArrayNum;
 			if( Ar.IsLoading() )
 			{
+				if( !Ar.CheckCount( A.ArrayNum ) )
+				{
+					A.ArrayNum = 0;
+				}
 				A.ArrayMax = A.ArrayNum;
 				A.Realloc( sizeof(T) );
 			}
@@ -986,6 +1001,10 @@ public:
 			// Load array.
 			INT NewNum;
 			Ar << NewNum;
+			if( !Ar.CheckCount( NewNum ) )
+			{
+				NewNum = 0;
+			}
 			A.Empty( NewNum );
 			for( INT i=0; i<NewNum; i++ )
 			{
@@ -1329,6 +1348,10 @@ public:
 			// Load array.
 			INT NewNum;
 			Ar << NewNum;
+			if( !Ar.CheckCount( NewNum ) )
+			{
+				NewNum = 0;
+			}
 			A.Empty( NewNum );
 			for( INT i=0; i<NewNum; i++ )
 			{

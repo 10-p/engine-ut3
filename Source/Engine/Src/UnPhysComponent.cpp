@@ -789,7 +789,11 @@ void UPrimitiveComponent::UpdateRBKinematicData()
 	FVector FullScale;
 	FMatrix PrimTM;
 	GetTransformAndScale(PrimTM, FullScale);
-	check(!PrimTM.ContainsNaN());
+	if(PrimTM.ContainsNaN())
+	{
+		// (a server can give an actor no scale)
+		return;
+	}
 	NxMat34 nNewPose = U2NTransform(PrimTM);
 
 	// Don't call moveGlobalPose if we are already in the correct pose. 
