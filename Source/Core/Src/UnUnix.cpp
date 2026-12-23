@@ -440,6 +440,7 @@ void *appCreateProc( const TCHAR* URL, const TCHAR* Parms )
 {
 #if 1
     STUBBED("Launch process");
+    return NULL;
 #else
 	debugf( NAME_Log, TEXT("CreateProc %s %s"), URL, Parms );
 
