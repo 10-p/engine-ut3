@@ -439,7 +439,8 @@ UBOOL UUTUIDataProvider_SearchResult::IsPureServer()
 	if ( Settings != NULL )
 	{
 		static FName PureServerSettingName = FName(TEXT("PureServer"));
-		verify(Settings->GetStringSettingValueByName(PureServerSettingName, SettingValueIndex));
+		// a server on the network that does not state it counts as "no"
+		Settings->GetStringSettingValueByName(PureServerSettingName, SettingValueIndex);
 	}
 	return SettingValueIndex == 1;
 }
@@ -453,7 +454,8 @@ UBOOL UUTUIDataProvider_SearchResult::IsPrivateServer()
 	if ( Settings != NULL )
 	{
 		static FName PrivateServerSettingName = FName(TEXT("LockedServer"));
-		verify(Settings->GetStringSettingValueByName(PrivateServerSettingName, SettingValueIndex));
+		// a server on the network that does not state it counts as "no"
+		Settings->GetStringSettingValueByName(PrivateServerSettingName, SettingValueIndex);
 	}
 	return SettingValueIndex == 1;
 }
@@ -467,7 +469,8 @@ UBOOL UUTUIDataProvider_SearchResult::AllowsKeyboardMouse()
 	if ( Settings != NULL )
 	{
 		static FName KMAllowedSettingName = FName(TEXT("AllowKeyboard"));
-		verify(Settings->GetStringSettingValueByName(KMAllowedSettingName, SettingValueIndex));
+		// a server on the network that does not state it counts as "no"
+		Settings->GetStringSettingValueByName(KMAllowedSettingName, SettingValueIndex);
 	}
 	return SettingValueIndex == 1;
 }
