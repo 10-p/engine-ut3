@@ -736,8 +736,9 @@ class UClass : public UState
 		}
 		else
 		{
-			FString ConfigGameName		= appGameConfigDir() + FString(GGameName) + ClassConfigName.ToString() + TEXT(".ini");
-			FString ConfigDefaultName	= appGameConfigDir() + TEXT("Default") + ClassConfigName.ToString() + TEXT(".ini");
+			const FString ConfigName	= appScriptFilename( *ClassConfigName.ToString() );
+			FString ConfigGameName		= appGameConfigDir() + FString(GGameName) + ConfigName + TEXT(".ini");
+			FString ConfigDefaultName	= appGameConfigDir() + TEXT("Default") + ConfigName + TEXT(".ini");
 
 			UINT YesNoAll = ART_No;
 			appCheckIniForOutdatedness( *ConfigGameName, *ConfigDefaultName, YesNoAll );

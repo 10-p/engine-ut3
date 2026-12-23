@@ -2703,7 +2703,7 @@ FString UUTUIFrontEnd::GetPassword(void)
 		if (appStringToBlob(BlobPassword,EncryptedPassword,1024))
 		{
 			BYTE ClearTextBuffer[1024];
-			DWORD Size = 1024;
+			DWORD Size = 1024 - sizeof(TCHAR);
 			// Decrypt the contents
 			if (appDecryptBuffer(EncryptedPassword,ExpectedSize,ClearTextBuffer,Size))
 			{
@@ -2724,6 +2724,10 @@ void UUTUIFrontEnd::SavePassword(const FString& Password)
 #if _WINDOWS
 	BYTE ClearTextBuffer[1024];
 	DWORD BufferSize = Password.Len() * sizeof(TCHAR);
+	if (BufferSize > sizeof(ClearTextBuffer))
+	{
+		return;
+	}
 	// Copy the string data into the buffer
 	appMemcpy(ClearTextBuffer,*Password,BufferSize);
 	BYTE EncryptedPassword[1024];

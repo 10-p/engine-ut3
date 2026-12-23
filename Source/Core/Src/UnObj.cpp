@@ -1956,7 +1956,7 @@ FString GetConfigFilename( UObject* SourceObject )
 	// if this is a PerObjectConfig object that is not contained by the transient package,
 	// unless the PerObjectConfig class specified a different ini file.
 	return (UsesPerObjectConfig(SourceObject) && SourceObject->GetOutermost() != UObject::GetTransientPackage())
-		? (appGameConfigDir() + FString(GGameName) + *SourceObject->GetOuter()->GetName() + TEXT(".ini"))
+		? (appGameConfigDir() + FString(GGameName) + appScriptFilename( *SourceObject->GetOuter()->GetName() ) + TEXT(".ini"))
 		: SourceObject->GetClass()->GetConfigName();
 
 }

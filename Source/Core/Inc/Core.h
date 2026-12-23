@@ -1402,6 +1402,7 @@ extern UBOOL					GIsUCCMake;
 extern UBOOL					GEdSelectionLock;
 extern UBOOL					GIsClient;
 extern UBOOL					GIsServer;
+extern UBOOL					GIsNetClient;
 extern UBOOL					GIsCriticalError;
 extern UBOOL					GIsStarted;
 extern UBOOL					GIsRunning;

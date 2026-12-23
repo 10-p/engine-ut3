@@ -789,6 +789,42 @@ FString FString::ReplaceEscapedCharWithChar( const TArray<TCHAR>* Chars/*=NULL*/
 }
 
 
+/**
+ * Whether a URL is a web page's address and nothing else: http or https, and no blank or quote that would end it on a
+ * command line.
+ */
+UBOOL appIsWebURL( const TCHAR* URL )
+{
+	if( appStrnicmp( URL, TEXT("http://"), 7 )!=0 && appStrnicmp( URL, TEXT("https://"), 8 )!=0 )
+	{
+		return FALSE;
+	}
+	for( ; *URL; URL++ )
+	{
+		if( *URL<=' ' || *URL=='\"' || *URL=='\'' )
+		{
+			return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+/**
+ * A name without the characters that would make a path of it.
+ */
+FString appPlainFilename( const TCHAR* InName )
+{
+	return FString( InName ).Replace( TEXT("\\"), TEXT("_") ).Replace( TEXT("/"), TEXT("_") ).Replace( TEXT(":"), TEXT("_") );
+}
+
+/**
+ * A file name given by a script: on a server's level it names a file, not a folder.
+ */
+FString appScriptFilename( const TCHAR* InName )
+{
+	return GIsNetClient ? appPlainFilename( InName ) : FString( InName );
+}
+
 VARARG_BODY( FString, FString::Printf, const TCHAR*, VARARG_NONE )
 {
 	INT		BufferSize	= 1024;

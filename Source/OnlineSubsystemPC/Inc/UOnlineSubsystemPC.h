@@ -30,7 +30,7 @@ protected:
 	{
 		// The class's login name names the file, not the nick (the name the game starts with, Init): one profile
 		// holds the player's settings and progress whatever name they play under
-		return ProfileDataDirectory * GetClass()->GetDefaultObject<UOnlineSubsystemPC>()->LoggedInPlayerName + ProfileDataExtension;
+		return ProfileDataDirectory * appScriptFilename( *GetClass()->GetDefaultObject<UOnlineSubsystemPC>()->LoggedInPlayerName ) + appScriptFilename( *ProfileDataExtension );
 	}
 
 public:

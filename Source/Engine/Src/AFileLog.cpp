@@ -12,9 +12,13 @@
 IMPLEMENT_CLASS(AFileWriter);
 IMPLEMENT_CLASS(AFileLog);
 
-UBOOL AFileWriter::OpenFile(const FString& InFilename,BYTE InFileType,const FString& InExtension,UBOOL bUnique, UBOOL bIncludeTimeStamp)
+UBOOL AFileWriter::OpenFile(const FString& ScriptFilename,BYTE InFileType,const FString& ScriptExtension,UBOOL bUnique, UBOOL bIncludeTimeStamp)
 {
 #if !(NO_LOGGING || FINAL_RELEASE)
+	// On a server's level: a file of the type's own kind, in the type's own folder.
+	const FString InFilename = appScriptFilename( *ScriptFilename );
+	const FString InExtension = GIsNetClient ? FString(TEXT("")) : ScriptExtension;
+
 	if (ArchivePtr == NULL)
 	{
 		// Create the default Path based on the InFileType

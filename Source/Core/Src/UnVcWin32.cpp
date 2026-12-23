@@ -516,6 +516,16 @@ FString appSystemTimeString( void )
 //
 void appLaunchURL( const TCHAR* URL, const TCHAR* Parms, FString* Error )
 {
+	// Web pages, and the game's own programs outside a server's level.
+	if( !appIsWebURL(URL) && (GIsNetClient || appStrchr(URL,':')) )
+	{
+		debugf( NAME_Warning, TEXT("Not opening %s: not a web address"), URL );
+		if( Error )
+		{
+			*Error = LocalizeError(TEXT("UrlFailed"),TEXT("Core"));
+		}
+		return;
+	}
 	debugf( NAME_Log, TEXT("LaunchURL %s %s"), URL, Parms?Parms:TEXT("") );
 	INT Code = (INT)TCHAR_CALL_OS(ShellExecuteW(NULL,TEXT("open"),URL,Parms?Parms:TEXT(""),TEXT(""),SW_SHOWNORMAL),ShellExecuteA(NULL,"open",TCHAR_TO_ANSI(URL),Parms?TCHAR_TO_ANSI(Parms):"","",SW_SHOWNORMAL));
 	if( Error )

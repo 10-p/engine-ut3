@@ -231,6 +231,9 @@ void appInitTiming(void);
  * This is expected to return immediately as the URL is launched by another task.
  */
 void appLaunchURL( const TCHAR* URL, const TCHAR* Parms=NULL, FString* Error=NULL );
+UBOOL appIsWebURL( const TCHAR* URL );
+FString appPlainFilename( const TCHAR* InName );
+FString appScriptFilename( const TCHAR* InName );
 /**
  * Creates a new process and its primary thread. The new process runs the
  * specified executable file in the security context of the calling process.
