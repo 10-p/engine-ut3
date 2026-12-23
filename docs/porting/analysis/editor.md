@@ -188,6 +188,8 @@ set by the launcher in editor mode).
   triangles' indices (read back from the card) and kept with the index buffer until it is written again; draws with
   no index buffer use a line list of the vertices in order. The read-back is WebGL 2's `getBufferSubData`, linked by
   name: Emscripten's table of function names, where the renderer finds the rest, does not have it.
+- Shaders: the editor loads the shipped shader cache at its start, as the game does once a player's package is there
+  (`LoadShippedShaderCache`), and compiles only what neither it nor retail's cache has.
 - Scrolling: wxUniversal scrolls a window by copying its pixels, and the port's copy read from the top-level
   window's corner instead of the window's place (the Generic Browser's trail of copies of itself); the copy is
   corrected, and in a page a scrolled window is drawn again rather than copied.
