@@ -821,16 +821,16 @@ FArchive& operator<<( FArchive& Ar, FString& A )
 	Ar << SaveNum;
 	if( bIsLoading )
 	{
-		A.ArrayMax = A.ArrayNum = Abs(SaveNum);
-		A.Realloc( sizeof(TCHAR), DEFAULT_ALIGNMENT );
-
 		// Protect against network packets allocating too much memory
-		if( Ar.GetMaxSerializeSize() > 0 && Abs(SaveNum) > Ar.GetMaxSerializeSize() )
+		// and against files that name more than they hold
+		if( !Ar.CheckCount( SaveNum < -MAXINT ? INDEX_NONE : Abs(SaveNum) ) )
 		{
-			Ar.ArIsError = 1;
-			Ar.ArIsCriticalError = 1;
+			A.Empty();
 			return Ar;
 		}
+
+		A.ArrayMax = A.ArrayNum = Abs(SaveNum);
+		A.Realloc( sizeof(TCHAR), DEFAULT_ALIGNMENT );
 
 		if( SaveNum>=0 )
 		{
@@ -880,6 +880,12 @@ FArchive& operator<<( FArchive& Ar, FString& A )
 			}
 #endif // !__INTEL_BYTE_ORDER__
 #endif // UNICODE
+		}
+
+		// The text ends in a zero, whatever was read.
+		if( A.Num() )
+		{
+			A( A.Num()-1 ) = 0;
 		}
 
 		// Throw away empty string.

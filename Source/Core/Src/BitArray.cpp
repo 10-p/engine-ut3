@@ -76,6 +76,10 @@ FArchive& operator<<(FArchive& Ar, FBitArray& BitArray)
 
 	if (Ar.IsLoading())
 	{
+		if (!Ar.CheckCount(BitArray.NumBits < 0 ? INDEX_NONE : BitArray.NumBits / 8))
+		{
+			BitArray.NumBits = 0;
+		}
 		// delete any old data
 		BitArray.Empty(BitArray.NumBits);
 	}

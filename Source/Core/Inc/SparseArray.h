@@ -228,6 +228,10 @@ public:
 			// Load array.
 			INT NewNumElements;
 			Ar << NewNumElements;
+			if( !Ar.CheckCount( NewNumElements ) )
+			{
+				NewNumElements = 0;
+			}
 			Array.Empty( NewNumElements );
 			for(INT ElementIndex = 0;ElementIndex < NewNumElements;ElementIndex++)
 			{

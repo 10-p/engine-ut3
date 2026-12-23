@@ -803,8 +803,8 @@ void UNetDriver::ReplicateVoicePacket(FVoicePacket* VoicePacket,UNetConnection* 
 	for (INT Index = 0; Index < ClientConnections.Num(); Index++)
 	{
 		UNetConnection* Conn = ClientConnections(Index);
-		// Skip the originating connection
-		if (CameFromConn != Conn)
+		// Skip the originating connection, and those that are not in the game yet
+		if (CameFromConn != Conn && Conn->Actor != NULL)
 		{
 			// See if the sender is muted or not
 			if (Conn->ShouldReplicateVoicePacketFrom(VoicePacket->Sender))

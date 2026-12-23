@@ -1805,6 +1805,13 @@ FArchive& operator<<(FArchive& Ar,FVoicePacket& VoicePacket)
 {
 	Ar << (QWORD&)VoicePacket.Sender;
 	Ar << VoicePacket.Length;
+	if (VoicePacket.Length > MAX_VOICE_DATA_SIZE)
+	{
+		// More than a packet holds
+		VoicePacket.Length = 0;
+		Ar.SetInError();
+		return Ar;
+	}
 	Ar.Serialize(VoicePacket.Buffer,VoicePacket.Length);
 	return Ar;
 }
@@ -1817,6 +1824,11 @@ FArchive& operator<<(FArchive& Ar,FVoicePacket& VoicePacket)
  */
 void UVoiceChannel::ReceivedBunch(FInBunch& Bunch)
 {
+	// A server takes voice from players only
+	if (Connection->Driver->ServerConnection == NULL && Connection->Actor == NULL)
+	{
+		return;
+	}
 	while (Bunch.IsError() == FALSE)
 	{
 		// Construct a new voice packet with ref counting
@@ -1826,6 +1838,12 @@ void UVoiceChannel::ReceivedBunch(FInBunch& Bunch)
 		{
 			// Now add the packet to the list to process
 			GVoiceData.RemotePackets.AddItem(VoicePacket);
+			// The oldest go when nobody takes them
+			if (GVoiceData.RemotePackets.Num() > MAX_REMOTE_VOICE_PACKETS)
+			{
+				GVoiceData.RemotePackets(0)->DecRef();
+				GVoiceData.RemotePackets.Remove(0);
+			}
 			// Send this packet to other clients as needed if we are a server
 			if (Connection->Driver->ServerConnection == NULL)
 			{

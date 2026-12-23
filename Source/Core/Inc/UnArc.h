@@ -192,6 +192,21 @@ public:
 	}
 #endif
 
+	/** The data is bad: a server drops the client that sent it. */
+	void SetInError()		{ArIsCriticalError = ArIsError = TRUE;}
+
+	/** Whether Count items, a byte or more each, can come from this archive: its network limit, or the size of its file. */
+	UBOOL CheckCount( INT Count )
+	{
+		const INT Limit = ArMaxSerializeSize > 0 ? ArMaxSerializeSize : ArIsPersistent ? TotalSize() : INDEX_NONE;
+		if( Count>=0 && (Limit==INDEX_NONE || Count<=Limit) )
+		{
+			return TRUE;
+		}
+		SetInError();
+		return FALSE;
+	}
+
 	void ThisContainsCode()	{ArContainsCode=true;}	// Sets that this package contains code
 
 	/**
