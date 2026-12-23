@@ -110,7 +110,8 @@ UBOOL UPackageMap::SerializeObject( FArchive& Ar, UClass* Class, UObject*& Obj )
 FClassNetCache* UPackageMap::GetClassNetCache( UClass* Class )
 {
 	FClassNetCache* Result = ClassFieldIndices.FindRef(Class);
-	if( !Result && SupportsObject(Class) )
+	// (a class whose parents are not all in the map is not supported)
+	if( !Result && SupportsObject(Class) && (!Class->GetSuperClass() || GetClassNetCache(Class->GetSuperClass())) )
 	{
 		Result                       = ClassFieldIndices.Set( Class, new FClassNetCache(Class) );
 		Result->Super                = NULL;
@@ -466,7 +467,7 @@ UObject* UPackageMap::IndexToObject( INT InIndex, UBOOL bLoad )
 							UObject::BeginLoad();
 							ULinkerLoad* Linker = GetPackageLinker(NULL, *Info.PackageName.ToString(), LOAD_None, NULL, &Info.Guid);
 							Result = (Linker != NULL) ? Result = Linker->CreateExport(InIndex) : NULL;
-							if (bWasAsyncLoading)
+							if (bWasAsyncLoading && Result != NULL)
 							{
 								debugf(NAME_Warning, TEXT("Flushed async loading to load replicated reference to '%s'"), *Result->GetFullName());
 							}

@@ -225,7 +225,7 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 				return;
 			}
 		}
-		Connection->PackageMap->AddPackageInfo(Info);
+		Connection->AddPackageInfo(Info);
 	}
 	else if (ParseCommand(&Text, TEXT("UNLOAD")))
 	{
@@ -309,13 +309,14 @@ void UNetPendingLevel::NotifyReceivedText( UNetConnection* Connection, const TCH
 		if( !Connection->DownloadInfo(i).Class )
 			Connection->DownloadInfo.Remove(i);
 	}
-	else if( ParseCommand( &Text, TEXT("WELCOME") ) )
+	else if( ParseCommand( &Text, TEXT("WELCOME") ) && !bSuccessfullyConnected )
 	{
 		// Server accepted connection.
 		debugf( NAME_DevNet, TEXT("Welcomed by server: %s"), Text );
 
 		// Parse welcome message.
 		Parse( Text, TEXT("LEVEL="), URL.Map );
+		URL.Map = appPlainFilename( *URL.Map );
 		Parse( Text, TEXT("CHALLENGE="), Connection->Challenge );
 
 		// Send first download request.
@@ -363,7 +364,10 @@ void UNetPendingLevel::NotifyReceivedFile( UNetConnection* Connection, INT Packa
 	{
 		// Now that a file has been successfully received, mark its package as downloaded.
 		check(Connection==NetDriver->ServerConnection);
-		check(Info.PackageFlags&PKG_Need);
+		if( !(Info.PackageFlags&PKG_Need) )
+		{
+			return;
+		}
 		Info.PackageFlags &= ~PKG_Need;
 		FilesNeeded--;
 		if( Skipped )
@@ -381,7 +385,7 @@ void UNetPendingLevel::NotifyReceivedFile( UNetConnection* Connection, INT Packa
 				EndLoad();
 				if (Linker == NULL || Linker->Summary.Guid != Info.Guid)
 				{
-					debugf(NAME_DevNet, TEXT("Downloaded package '%s' mismatched - Server GUID: %s Client GUID: %s"), *Info.Parent->GetName(), *Info.Guid.String(), *Linker->Summary.Guid.String());
+					debugf(NAME_DevNet, TEXT("Downloaded package '%s' mismatched - Server GUID: %s Client GUID: %s"), *Info.Parent->GetName(), *Info.Guid.String(), Linker ? *Linker->Summary.Guid.String() : TEXT("none"));
 #if OLD_CONNECTION_FAILURE_CODE
  					ConnectionError = FString::Printf(TEXT("Package '%s' version mismatch"), *Info.Parent->GetName());
  					FailedConnectionType = FCT_VersionMismatch;

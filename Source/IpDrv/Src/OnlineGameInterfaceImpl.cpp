@@ -288,7 +288,7 @@ void UOnlineGameInterfaceImpl::ReadGameSettingsFromPacket(FNboSerializeFromBuffe
 	INT NumContexts = 0;
 	// First, read the number contexts involved, so we can presize the array
 	Packet >> NumContexts;
-	if (Packet.HasOverflow() == FALSE)
+	if (Packet.CheckCount(NumContexts))
 	{
 		InGameSettings->LocalizedSettings.Empty(NumContexts);
 		InGameSettings->LocalizedSettings.AddZeroed(NumContexts);
@@ -306,7 +306,7 @@ void UOnlineGameInterfaceImpl::ReadGameSettingsFromPacket(FNboSerializeFromBuffe
 	INT NumProps = 0;
 	// Next, read the number of properties involved for array presizing
 	Packet >> NumProps;
-	if (Packet.HasOverflow() == FALSE)
+	if (Packet.CheckCount(NumProps))
 	{
 		InGameSettings->Properties.Empty(NumProps);
 		InGameSettings->Properties.AddZeroed(NumProps);

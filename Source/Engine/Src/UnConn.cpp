@@ -524,8 +524,23 @@ void UNetConnection::ParsePackageInfo(const TCHAR* Text, FPackageInfo& Info)
 	Parse(Text, TEXT("GEN=" ), Info.RemoteGeneration);
 	Parse(Text, TEXT("FLAGS="), Info.PackageFlags);
 	Parse(Text, TEXT("PKG="), Info.PackageName);
+	Info.PackageName = FName(*appPlainFilename(*Info.PackageName.ToString()));
 	Parse(Text, TEXT("EXT="), Info.Extension);
 	Parse(Text, TEXT("BASEPKG="), Info.ForcedExportBasePackageName);
+	Info.ForcedExportBasePackageName = FName(*appPlainFilename(*Info.ForcedExportBasePackageName.ToString()));
+}
+
+/** adds what the server says about a package to the PackageMap
+ * @param Info the package's entry
+ */
+void UNetConnection::AddPackageInfo(const FPackageInfo& Info)
+{
+	PackageMap->AddPackageInfo(Info);
+	// (the list may have moved)
+	if (Download != NULL && PackageMap->List.IsValidIndex(Download->PackageIndex))
+	{
+		Download->Info = &PackageMap->List(Download->PackageIndex);
+	}
 }
 
 /** sends text describing the given package info to the client via Logf() */
@@ -1434,7 +1449,7 @@ void UChildConnection::HandleClientPlayer(APlayerController* PC)
 	if (NewPlayer == NULL)
 	{
 #if !FINAL_RELEASE
-		debugf(NAME_Error, TEXT("Failed to find LocalPlayer for received PlayerController '%s' with index %d. PlayerControllers:"), *PC->GetName(), INT(PC->NetPlayerIndex));
+		debugf(NAME_DevNet, TEXT("Failed to find LocalPlayer for received PlayerController '%s' with index %d. PlayerControllers:"), *PC->GetName(), INT(PC->NetPlayerIndex));
 		for (FDynamicActorIterator It; It; ++It)
 		{
 			if (It->GetAPlayerController() && It->Role < ROLE_Authority)
@@ -1442,10 +1457,8 @@ void UChildConnection::HandleClientPlayer(APlayerController* PC)
 				debugf(TEXT(" - %s"), *It->GetFullName());
 			}
 		}
-		appErrorf(TEXT("Failed to find LocalPlayer for received PlayerController"));
-#else
-		return; // avoid crash
 #endif
+		return; // avoid crash
 	}
 
 	// Detach old player.

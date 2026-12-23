@@ -623,7 +623,7 @@ public:
 				INT Length = 0;
 				// Read the length
 				Ar >> Length;
-				if (Ar.CurrentOffset + Length <= Ar.NumBytes)
+				if (Length >= 0 && Length <= Ar.NumBytes - Ar.CurrentOffset)
 				{
 					// Now directly copy the blob data
 					Data.SetData(Length,&Ar.Data[Ar.CurrentOffset]);
@@ -785,7 +785,7 @@ public:
 		// We send strings length prefixed
 		INT Len = 0;
 		Ar >> Len;
-		if (Ar.CurrentOffset + Len <= Ar.NumBytes)
+		if (Len <= Ar.NumBytes - Ar.CurrentOffset)
 		{
 			// Handle strings of zero length
 			if (Len > 0)
@@ -842,7 +842,7 @@ public:
 	 */
 	void ReadBinary(BYTE* OutBuffer,DWORD NumToRead)
 	{
-		if (CurrentOffset + (INT)NumToRead <= NumBytes)
+		if (NumToRead <= (DWORD)(NumBytes - CurrentOffset))
 		{
 			appMemcpy(OutBuffer,Data,NumToRead);
 			CurrentOffset += NumToRead;
@@ -857,6 +857,16 @@ public:
 	inline UBOOL HasOverflow(void)
 	{
 		return bHasOverflowed;
+	}
+
+	/** Returns whether Count items, a byte or more each, can follow; if not the buffer is in error */
+	inline UBOOL CheckCount(INT Count)
+	{
+		if (Count < 0 || Count > NumBytes - CurrentOffset)
+		{
+			bHasOverflowed = TRUE;
+		}
+		return bHasOverflowed == FALSE;
 	}
 };
 

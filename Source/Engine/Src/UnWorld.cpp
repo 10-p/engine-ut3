@@ -3107,7 +3107,7 @@ UBOOL UWorld::VerifyPackageInfo(FPackageInfo& Info)
 	// on success, update the entry in the package map
 	if (NetDriver->ServerConnection->State != USOCK_Closed)
 	{
-		NetDriver->ServerConnection->PackageMap->AddPackageInfo(Info);
+		NetDriver->ServerConnection->AddPackageInfo(Info);
 	}
 
 	return TRUE;
@@ -3203,7 +3203,7 @@ void UWorld::NotifyReceivedText( UNetConnection* Connection, const TCHAR* Text )
 			FPackageInfo Info(NULL);
 			Connection->ParsePackageInfo(Text, Info);
 			// add to the packagemap immediately even if we can't verify it to guarantee its place in the list as it needs to match the server
-			Connection->PackageMap->AddPackageInfo(Info);
+			Connection->AddPackageInfo(Info);
 			// it's important to verify packages in order so that we're not reshuffling replicated indices during gameplay, so don't try if there are already others pending
 			if (Connection->PendingPackageInfos.Num() > 0 || !VerifyPackageInfo(Info))
 			{

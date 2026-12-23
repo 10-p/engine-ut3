@@ -988,7 +988,8 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 	FClassNetCache* ClassCache = NULL;
 	if( Actor==NULL )
 	{
-		if( !Bunch.bOpen )
+		// (only a server opens actor channels)
+		if( !Bunch.bOpen || Connection->Driver->ServerConnection == NULL )
 		{
 			debugfSuppressed(NAME_DevNetTraffic, TEXT("New actor channel received non-open packet: %i/%i/%i"),Bunch.bOpen,Bunch.bClose,Bunch.bReliable);
 			return;
@@ -998,10 +999,17 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 		UObject* Object;
 		Bunch << Object;
 		AActor* InActor = Cast<AActor>( Object );
-		if (InActor == NULL)
+		if (InActor == NULL || Connection->PackageMap->GetClassNetCache(InActor->GetClass()) == NULL)
 		{
 			// We are unsynchronized. Instead of crashing, let's try to recover.
 			warnf(TEXT("Received invalid actor class on channel %i"), ChIndex);
+			Broken = 1;
+			return;
+		}
+		if (!InActor->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) && !InActor->bStatic && !InActor->bNoDelete)
+		{
+			// Only persistent actors are sent by reference: this one has another channel
+			debugf(NAME_DevNet, TEXT("Received a reference to %s for a new channel"), *InActor->GetFullName());
 			Broken = 1;
 			return;
 		}
@@ -1012,17 +1020,19 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 			FRotator Rotation(0,0,0);
 			SerializeCompressedInitial(Bunch, Location, Rotation, InActor->bNetInitialRotation, NULL);
 
-			InActor = GWorld->SpawnActor(InActor->GetClass(), NAME_None, Location, Rotation, InActor, 1, 1, NULL, NULL, 1); 
+			UClass* SpawnClass = InActor->GetClass();
+			InActor = GWorld->SpawnActor(SpawnClass, NAME_None, Location, Rotation, InActor, 1, 1, NULL, NULL, 1); 
 			bJustSpawned = 1;
 			if ( !InActor )
 			{
-				debugf(TEXT("Couldn't spawn %s replicated from server"), *ActorClass->GetName());
+				debugf(TEXT("Couldn't spawn %s replicated from server"), *SpawnClass->GetName());
+				Broken = 1;
+				return;
 			}
 			else if ( InActor->bDeleteMe )
 			{
 				debugf(TEXT("Client received and deleted instantly %s"),*InActor->GetName());
 			}
-			check(InActor);
 		}
 		debugfSuppressed( NAME_DevNetTraffic, TEXT("      Spawn %s:"), *InActor->GetFullName() );
 		SetChannelActor( InActor );
@@ -1111,6 +1121,13 @@ void UActorChannel::ReceivedBunch( FInBunch& Bunch )
 			BYTE Element=0;
 			if( It->ArrayDim != 1 )
 				Bunch << Element;
+			if( Element >= It->ArrayDim )
+			{
+				// Not an element of this property.
+				debugf( NAME_DevNet, TEXT("Received element %i of %s in %s"), (INT)Element, *It->GetName(), *Actor->GetFullName() );
+				Bunch.SetInError();
+				return;
+			}
 
 			// Pointer to destiation.
 			BYTE* DestActor  = (BYTE*)Actor;
@@ -1625,7 +1642,10 @@ void UFileChannel::ReceivedBunch( FInBunch& Bunch )
 	if( OpenedLocally )
 	{
 		// Receiving a file sent from the other side.  If Bunch.GetNumBytes()==0, it means the server refused to send the file.
-		Download->ReceiveData( Bunch.GetData(), Bunch.GetNumBytes() );
+		if( Download != NULL )
+		{
+			Download->ReceiveData( Bunch.GetData(), Bunch.GetNumBytes() );
+		}
 	}
 	else
 	{
