@@ -2422,8 +2422,8 @@ UBOOL AActor::ProcessRemoteFunction( UFunction* Function, void* Parms, FFrame* S
 		return TRUE;
 	}
 
-	// Quick reject 2.
-	if( WorldInfo->NetMode == NM_Standalone )
+	// Quick reject 2. An actor whose world info is gone calls nobody.
+	if( WorldInfo == NULL || WorldInfo->NetMode == NM_Standalone )
 	{
 		return FALSE;
 	}
