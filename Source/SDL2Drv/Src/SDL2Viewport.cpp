@@ -209,6 +209,7 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 	,	PageOffsetX(0)
 	,	PageOffsetY(0)
 	,	PageLayer(0)
+	,	PageStack(0)
 	,	Name(InName)
 	,	bPerformingSize(FALSE)
 	,	bWindowFullscreen(FALSE)
@@ -260,7 +261,9 @@ FSDL2Viewport::FSDL2Viewport(USDL2Client* InClient,FViewportClient* InViewportCl
 }
 
 #if PLATFORM_WEB
-UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer ) = NULL;
+UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer, INT& OutStack ) = NULL;
+void (*GSDL2PageWindowPressed)( void* ParentWindow ) = NULL;
+UBOOL (*GSDL2PageToolkitHasKeys)() = NULL;
 
 void FSDL2Viewport::WebBeforeDraw( FViewport* InViewport )
 {
@@ -341,6 +344,7 @@ void FSDL2Viewport::TakePageCanvas()
 		// (the canvas's SDL window is made for a size; the views give it theirs)
 		Resize( 1, 1, FALSE );
 		GRHIPageViewRect = PageViewRect;
+		GRHIPageViewStack = PageViewStack;
 	}
 	else
 	{
@@ -357,6 +361,8 @@ void FSDL2Viewport::TakePageCanvas()
 
 /** In a page: the canvas the editor's views share, where it was last put (CSS pixels on the page). */
 static INT GPageCanvasX = -1, GPageCanvasY = -1, GPageCanvasSizeX = -1, GPageCanvasSizeY = -1;
+/** How many views it showed then: one that is gone leaves no other sign. */
+static INT GPageViewsShown = 0;
 
 void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 {
@@ -368,6 +374,7 @@ void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 	static const UBOOL bTracePageChildren = ParseParam(appCmdLine(),TEXT("childtrace"));
 	// Where each view is on the page now (a hidden view has no place), and the box around them all.
 	UBOOL bMoved = FALSE;
+	INT ViewsShown = 0;
 	INT MinX = MAXINT, MinY = MAXINT, MaxX = -MAXINT, MaxY = -MAXINT;
 	for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
 	{
@@ -376,21 +383,26 @@ void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 		{
 			continue;
 		}
-		INT OriginX = 0, OriginY = 0, Layer = 0;
-		const UBOOL bShown = GSDL2PageWindowOrigin ? GSDL2PageWindowOrigin( View->ParentWindow, OriginX, OriginY, Layer ) : TRUE;
+		INT OriginX = 0, OriginY = 0, Layer = 0, Stack = 0;
+		const UBOOL bShown = GSDL2PageWindowOrigin ? GSDL2PageWindowOrigin( View->ParentWindow, OriginX, OriginY, Layer, Stack ) : TRUE;
 		const INT X = OriginX + View->ChildPosX, Y = OriginY + View->ChildPosY;
 		const INT SizeX = bShown ? (INT)View->PageChildSizeX : 0, SizeY = bShown ? (INT)View->PageChildSizeY : 0;
-		if( X != View->PlacedX || Y != View->PlacedY || SizeX != View->PlacedSizeX || SizeY != View->PlacedSizeY || Layer != View->PageLayer )
+		if( X != View->PlacedX || Y != View->PlacedY || SizeX != View->PlacedSizeX || SizeY != View->PlacedSizeY || Layer != View->PageLayer || Stack != View->PageStack )
 		{
 			if( bTracePageChildren )
 			{
 				debugf(TEXT("childtrace: view %p at %i,%i, %ix%i on the page"),View,X,Y,SizeX,SizeY);
+			}
+			if( SizeX != View->PlacedSizeX || SizeY != View->PlacedSizeY )
+			{
+				View->InvalidateDisplay();
 			}
 			View->PlacedX = X;
 			View->PlacedY = Y;
 			View->PlacedSizeX = SizeX;
 			View->PlacedSizeY = SizeY;
 			View->PageLayer = Layer;
+			View->PageStack = Stack;
 			bMoved = TRUE;
 		}
 		if( SizeX > 0 && SizeY > 0 )
@@ -399,7 +411,13 @@ void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 			MinY = Min( MinY, Y );
 			MaxX = Max( MaxX, X + SizeX );
 			MaxY = Max( MaxY, Y + SizeY );
+			ViewsShown++;
 		}
+	}
+	if( ViewsShown != GPageViewsShown )
+	{
+		GPageViewsShown = ViewsShown;
+		bMoved = TRUE;
 	}
 	if( MinX > MaxX )
 	{
@@ -438,7 +456,8 @@ void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 	}
 	if( bMoved )
 	{
-		// Each view's place in the canvas; every view draws again at its new place.
+		// Each view's place in the canvas. One view draws again, which shows every view's last frame in its place.
+		FSDL2Viewport* Shown = NULL;
 		for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
 		{
 			FSDL2Viewport* View = Viewports(ViewportIndex);
@@ -446,8 +465,15 @@ void FSDL2Viewport::PlacePageViews( TArray<FSDL2Viewport*>& Viewports )
 			{
 				View->PageOffsetX = View->PlacedX - GPageCanvasX;
 				View->PageOffsetY = View->PlacedY - GPageCanvasY;
-				View->InvalidateDisplay();
+				if( View->PlacedSizeX > 0 && View->PlacedSizeY > 0 && (!Shown || View == Holder) )
+				{
+					Shown = View;
+				}
 			}
+		}
+		if( Shown )
+		{
+			Shown->InvalidateDisplay();
 		}
 	}
 	// The page is told where the views are (CSS pixels on the page) and which of the toolkit's page windows each lies
@@ -490,6 +516,36 @@ UBOOL FSDL2Viewport::PageViewRect( void* WindowHandle, INT& OutX, INT& OutY, INT
 		}
 	}
 	return FALSE;
+}
+
+INT FSDL2Viewport::PageViewStack( void* WindowHandle )
+{
+	for( INT ViewportIndex = 0; ViewportIndex < USDL2Client::Viewports.Num(); ViewportIndex++ )
+	{
+		FSDL2Viewport* View = USDL2Client::Viewports(ViewportIndex);
+		if( View->bPageChild && View->ParentWindow == WindowHandle )
+		{
+			return View->PageStack;
+		}
+	}
+	return 0;
+}
+
+FSDL2Viewport* FSDL2Viewport::PageViewAt( TArray<FSDL2Viewport*>& Viewports, INT X, INT Y )
+{
+	FSDL2Viewport* Topmost = NULL;
+	for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
+	{
+		FSDL2Viewport* View = Viewports(ViewportIndex);
+		if( View->bPageChild && View->ViewportClient
+			&& X >= View->PageOffsetX && X < View->PageOffsetX + View->PlacedSizeX
+			&& Y >= View->PageOffsetY && Y < View->PageOffsetY + View->PlacedSizeY
+			&& (!Topmost || View->PageStack >= Topmost->PageStack) )
+		{
+			Topmost = View;
+		}
+	}
+	return Topmost;
 }
 #endif
 
@@ -1702,28 +1758,59 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 
 #if PLATFORM_WEB
 	// A view of the editor in a page has the pointer for the canvas over all the views: a button pressed over
-	// another view gives that view the pointer and the keys, and the press is its; the pointer moving over another
-	// view with no button held is no one's.
+	// another view (the topmost one there) gives that view the pointer and the keys, and the press is its; the
+	// pointer moving over another view with no button held is no one's.
 	if( bPageChild && (Event.type == SDL_MOUSEBUTTONDOWN || (Event.type == SDL_MOUSEMOTION && Event.motion.state == 0)) )
 	{
 		const INT X = Event.type == SDL_MOUSEBUTTONDOWN ? Event.button.x : Event.motion.x;
 		const INT Y = Event.type == SDL_MOUSEBUTTONDOWN ? Event.button.y : Event.motion.y;
-		const UBOOL bInside = X >= PageOffsetX && X < PageOffsetX + PlacedSizeX && Y >= PageOffsetY && Y < PageOffsetY + PlacedSizeY;
-		if( !bInside && !SDL_GetRelativeMouseMode() )
+		// (a second button pressed during a drag is the drag's, wherever the pointer is)
+		const UBOOL bDragging = Event.type == SDL_MOUSEBUTTONDOWN && (SDL_GetMouseState( NULL, NULL ) & ~SDL_BUTTON(Event.button.button)) != 0;
+		FSDL2Viewport* Topmost = bDragging || SDL_GetRelativeMouseMode() ? this : PageViewAt( Client->Viewports, X, Y );
+		if( Topmost != this )
 		{
-			if( Event.type == SDL_MOUSEBUTTONDOWN )
+			if( Topmost && Event.type == SDL_MOUSEBUTTONDOWN )
 			{
-				for( INT ViewportIndex = 0; ViewportIndex < Client->Viewports.Num(); ViewportIndex++ )
+				Topmost->TakePageCanvas();
+				Topmost->HandleEvent( Event );
+			}
+			return;
+		}
+		if( Event.type == SDL_MOUSEBUTTONDOWN )
+		{
+			// (the moves that brought the pointer here were no one's: the press says where it is)
+			if( !SDL_GetRelativeMouseMode() )
+			{
+				MouseX = X;
+				MouseY = Y;
+				WindowToViewport( MouseX, MouseY );
+			}
+			if( GSDL2PageWindowPressed )
+			{
+				GSDL2PageWindowPressed( ParentWindow );
+			}
+		}
+	}
+	// A key typed into a control of the toolkit is no view's (a release is: the key may have gone down in the view).
+	if( bPageChild && (Event.type == SDL_KEYDOWN || Event.type == SDL_TEXTINPUT) && GSDL2PageToolkitHasKeys && GSDL2PageToolkitHasKeys() )
+	{
+		return;
+	}
+	// The wheel is the topmost view's under the pointer, whichever view has the pointer and the keys.
+	if( bPageChild && Event.type == SDL_MOUSEWHEEL && !SDL_GetRelativeMouseMode() )
+	{
+		INT X = 0, Y = 0;
+		const Uint32 Buttons = SDL_GetMouseState( &X, &Y );
+		FSDL2Viewport* Topmost = Buttons ? this : PageViewAt( Client->Viewports, X, Y );
+		if( Topmost != this )
+		{
+			if( Topmost && Event.wheel.y != 0 )
+			{
+				const FName Key = Event.wheel.y > 0 ? KEY_MouseScrollUp : KEY_MouseScrollDown;
+				Topmost->ViewportClient->InputKey( Topmost, 0, Key, IE_Pressed );
+				if( Topmost->ViewportClient )
 				{
-					FSDL2Viewport* Other = Client->Viewports(ViewportIndex);
-					if( Other != this && Other->bPageChild && Other->ViewportClient
-						&& X >= Other->PageOffsetX && X < Other->PageOffsetX + Other->PlacedSizeX
-						&& Y >= Other->PageOffsetY && Y < Other->PageOffsetY + Other->PlacedSizeY )
-					{
-						Other->TakePageCanvas();
-						Other->HandleEvent( Event );
-						break;
-					}
+					Topmost->ViewportClient->InputKey( Topmost, 0, Key, IE_Released );
 				}
 			}
 			return;
@@ -1870,12 +1957,28 @@ void FSDL2Viewport::HandleEvent( const SDL_Event& Event )
 				// (as the Windows client's viewport takes the focus on a button)
 				TakeKeyboard();
 			}
+			// A view of the editor holds the mouse from its first button down to its last one up, as on Windows: its
+			// client asks (HasMouseCapture) before it pans.
+			const UBOOL bEditorView = IsChildWindow() || bPageChild;
+			if( Event.type == SDL_MOUSEBUTTONDOWN && bEditorView )
+			{
+				CaptureMouse( TRUE );
+			}
 			FSDL2CallbackHelper CallbackHelper(this, Event.type);
 			if( Event.type == SDL_MOUSEBUTTONDOWN && Event.button.button == SDL_BUTTON_LEFT )
 			{
 				INT PressX = Event.button.x, PressY = Event.button.y;
 				WindowToViewport( PressX, PressY );
 				SDL2NotePointerPress( PressX, PressY );
+			}
+			if( Event.type == SDL_MOUSEBUTTONUP && bEditorView )
+			{
+				TArray<FName> StillDown = ButtonsDown;
+				StillDown.RemoveItem( MapMouseButtonToName(Event.button.button) );
+				if( StillDown.Num() == 0 )
+				{
+					CaptureMouse( FALSE );
+				}
 			}
 			const UBOOL bDoubleClick = Event.type == SDL_MOUSEBUTTONDOWN && IsDoubleClick( Event.button );
 			ButtonEvent( MapMouseButtonToName(Event.button.button), Event.type == SDL_MOUSEBUTTONDOWN, bDoubleClick );

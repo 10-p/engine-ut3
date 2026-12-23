@@ -12,7 +12,8 @@
 # Both take Thirdparty/wxWidgets3/char16-text.patch (wxString takes and gives 16-bit text, the engine's TCHAR); the
 # web port also wasm-port.patch (what the port lacks for a program on a worker: modal loops, page element names,
 # input and double clicks, menus, scrolling, the file dialog's Enter and OK on folders, 2.8's constructors),
-# wasm-async-drawing.patch and wasm-title-bars.patch.
+# wasm-async-drawing.patch, wasm-title-bars.patch and wasm-windows.patch (the order windows lie in, sizing them by
+# their edges, a frame's bars and the controls on them, painting in long tasks, Ctrl+A in text boxes).
 # WX_SOURCE_DIR names a source tree to copy instead of fetching one (for the web port: the fork with its bundled
 # libraries in src/png, src/zlib, src/expat, src/jpeg).
 cmake_minimum_required(VERSION 3.24)
@@ -100,6 +101,7 @@ elseif(WX_PORT STREQUAL "wasm")
       COMMAND ${WX_PATCH} -p1 -N -i ${_P}/wasm-port.patch
       COMMAND ${WX_PATCH} -p1 -N -i ${_P}/wasm-async-drawing.patch
       COMMAND ${WX_PATCH} -p1 -N -i ${_P}/wasm-title-bars.patch
+      COMMAND ${WX_PATCH} -p1 -N -i ${_P}/wasm-windows.patch
       # (the bundled expat's configure does not know Emscripten's host name; the port's own config.sub does)
       COMMAND ${CMAKE_COMMAND} -E copy <SOURCE_DIR>/config.sub <SOURCE_DIR>/config.guess <SOURCE_DIR>/src/expat/expat/conftools/
     # (the port is chosen by the host: the fork's configure refuses its own --with-wasm; wxUniversal draws the

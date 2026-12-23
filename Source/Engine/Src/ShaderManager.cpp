@@ -1632,12 +1632,13 @@ void VerifyGlobalShaders(EShaderPlatform Platform)
  * Loads the shipped shader cache of the renderer's platform once there is a package of a player's (a mod or a map
  * that is not the game's own): the shaders of the known mods' materials, which no player then compiles. Read as the
  * reference cache is; nothing is ever saved into it. Called once the player's packages are known (the content scan).
+ * UnrealEd reads it as the game does; the commandlets do not.
  */
 void LoadShippedShaderCache()
 {
 	const EShaderPlatform Platform = GRHIShaderPlatform;
 	static UBOOL bTried[SP_NumPlatforms] = { FALSE };
-	if( bTried[Platform] || GIsEditor || ParseParam(appCmdLine(), TEXT("refcache")) || !HasPlayerPackages() )
+	if( bTried[Platform] || (GIsEditor && (GIsUCC || !UT3_WITH_UNREALED)) || ParseParam(appCmdLine(), TEXT("refcache")) || !HasPlayerPackages() )
 	{
 		return;
 	}

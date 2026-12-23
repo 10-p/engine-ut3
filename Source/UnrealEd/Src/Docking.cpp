@@ -62,12 +62,7 @@ void WxFloatingFrame::OnCtrlTab(wxKeyEvent& Event)
 wxRect WxFloatingFrame::ChildArea()
 {
 #if defined(__WXUNIVERSAL__)
-	// (a toolkit that draws its own menu bar lays the frame's bars out in its frame's size handler, which the size
-	// handlers here replace: the web toolkit; there the client area's origin is below them, and a child's place
-	// counts from it)
-	PositionMenuBar();
-	PositionStatusBar();
-	PositionToolBar();
+	// (the web toolkit's client area begins below the frame's bars, and a child's place counts from there)
 	return wxRect( wxPoint( 0, 0 ), GetClientSize() );
 #else
 	return GetClientRect();

@@ -180,7 +180,8 @@ struct FOpenGLFunctions
 	void (APIENTRY *DepthRangef)(GLfloat, GLfloat);
 	void (APIENTRY *ClearDepthf)(GLfloat);
 
-	/** Reading a buffer in OpenGL ES 3.0, which has no glGetBufferSubData: NULL without them (WebGL 2 has neither). */
+	/** Reading a buffer in OpenGL ES 3.0, which has no glGetBufferSubData: NULL without them (WebGL 2 has
+	 *  neither; the editor's page build reads with glGetBufferSubData, the game's reads none). */
 	void* (APIENTRY *MapBufferRange)(GLenum, GLintptr, GLsizeiptr, GLbitfield);
 	GLboolean (APIENTRY *UnmapBuffer)(GLenum);
 
@@ -1083,10 +1084,22 @@ protected:
 	INT NumProgramsFinishedAhead;
 	INT NumNewProgramsThisFrame;
 	void FinishAheadPrograms();
+	/**
+	 * The picture is drawn once: its draws finish their shaders rather than being left out until a later frame
+	 * (GRHIDrawingOnce, and an editor's views, which draw only when something changed).
+	 */
+	static UBOOL IsDrawnOnce()
+	{
+#if UT3_WITH_UNREALED
+		return GRHIDrawingOnce || GIsEditor;
+#else
+		return GRHIDrawingOnce;
+#endif
+	}
 	/** This frame takes no more new programs: a draw that wants one is left out, and the program not finished. */
 	UBOOL NewProgramsHeldBack() const
 	{
-		return bLimitNewPrograms && !GRHIDrawingOnce && !bFinishingAhead && NumNewProgramsThisFrame >= NewProgramsPerFrame;
+		return bLimitNewPrograms && !IsDrawnOnce() && !bFinishingAhead && NumNewProgramsThisFrame >= NewProgramsPerFrame;
 	}
 	/** Draws held back: since when, over how many frames, and whether this frame did (a -UFRONTLOG line). */
 	DOUBLE HeldBackSince;

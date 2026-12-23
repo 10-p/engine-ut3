@@ -1,0 +1,832 @@
+--- a/build/wasm/wx.js
++++ b/build/wasm/wx.js
+@@ -175,6 +175,14 @@
+ 
+     // ut3 async drawing: a window that only moves keeps its canvas and its pixels (a canvas given a size is cleared)
+     if (canvas && (canvas.width !== width * scaleFactor || canvas.height !== height * scaleFactor || !windowData.context)) {
++      // ut3 window stacking: a window that is sized shows its old pixels until it is drawn again
++      var kept = null;
++      if (windowData.context && canvas.width > 0 && canvas.height > 0) {
++        kept = document.createElement('canvas');
++        kept.width = canvas.width;
++        kept.height = canvas.height;
++        kept.getContext('2d').drawImage(canvas, 0, 0);
++      }
+       canvas.width = width * scaleFactor;
+       canvas.height = height * scaleFactor;
+       canvas.style.width = width + 'px';
+@@ -198,6 +206,9 @@
+       ctx.stack = [];
+ 
+       windowData.context = ctx;
++      if (kept) {
++        ctx.drawImage(kept, 0, 0);
++      }
+     }
+   };
+ 
+@@ -299,6 +310,9 @@
+   var setBitmapData = function (id, width, height, data, scaleFactor) {
+     var size = 4 * width * height;
+     var array = new Uint8ClampedArray(Module.HEAPU8.buffer, data, size);
++    // ut3 empty bitmaps: a bitmap without area (a pane of no size) is one see-through pixel, as the page has none
++    width = Math.max(width, 1);
++    height = Math.max(height, 1);
+     var imageData = new ImageData(width, height);  
+     imageData.data.set(array);
+ 
+@@ -374,7 +388,7 @@
+       saveCtx.dashCount = ctx.dashCount;
+ 
+       if (saveCtx.dashCount > 0) {
+-        saveCtx.setLineDash(ctx.getLineDash());
++        saveCtx.lineDash = ctx.getLineDash();
+       }
+ 
+       ctx.restore();
+@@ -407,7 +421,7 @@
+       ctx.dashCount = restoreCtx.dashCount;
+ 
+       if (ctx.dashCount > 0) {
+-        ctx.setLineDash(restoreCtx.getLineDash());
++        ctx.setLineDash(restoreCtx.lineDash);
+       }
+ 
+       // TODO: save/restore clip
+@@ -613,6 +627,10 @@
+ 
+     resetClip(ctx);
+ 
++    // ut3 clipping: within what of the window its parents show
++    ctx.beginPath();
++    ctx.rect(0, 0, ctx.width, ctx.height);
++    ctx.clip();
+     ctx.beginPath();
+     ctx.rect(x, y, width, height);
+     ctx.clip();
+--- a/include/wx/univ/frame.h
++++ b/include/wx/univ/frame.h
+@@ -58,8 +58,9 @@
+     virtual wxSize GetMinSize() const wxOVERRIDE;
+ 
+ protected:
+-    void OnSize(wxSizeEvent& event);
++    virtual bool TryBefore(wxEvent& event) wxOVERRIDE;
+     void OnSysColourChanged(wxSysColourChangedEvent& event);
++    void PositionBars();
+ 
+     virtual void DoGetClientSize(int *width, int *height) const wxOVERRIDE;
+     virtual void DoSetClientSize(int width, int height) wxOVERRIDE;
+--- a/include/wx/wasm/app.h
++++ b/include/wx/wasm/app.h
+@@ -29,6 +29,8 @@
+     virtual ~wxApp();
+ 
+     void Paint();
++    // ut3 painting: Paint(), if no frame of the page did it for a while (a long task)
++    void PaintIfLate();
+ 
+     bool IsKeyPressed(long keyCode);
+ 
+--- a/include/wx/wasm/nonownedwnd.h
++++ b/include/wx/wasm/nonownedwnd.h
+@@ -63,6 +63,10 @@
+ private:
+     void Init();
+ 
++    // ut3 window stacking
++    void MoveInStack(bool toTop);
++    wxVector<wxWindow*> GetOwnedWindows() const;
++
+     int m_cssId;
+ 
+     friend class wxApp;
+--- a/include/wx/wasm/toplevel.h
++++ b/include/wx/wasm/toplevel.h
+@@ -61,6 +61,9 @@
+ 
+     virtual void SetTitle(const wxString &title) wxOVERRIDE;
+     virtual wxString GetTitle() const wxOVERRIDE { return m_title; }
++    // ut3 title bars: a top-level window's label is its title, as in the other ports
++    virtual void SetLabel(const wxString& label) wxOVERRIDE { SetTitle(label); }
++    virtual wxString GetLabel() const wxOVERRIDE { return GetTitle(); }
+ 
+     virtual wxString GetCSSClassList() const wxOVERRIDE {
+       return wxNonOwnedWindow::GetCSSClassList() + " toplevel";
+@@ -75,6 +78,10 @@
+ 
+     virtual bool HasTitleBar() const;
+ 
++    // ut3 resize border: a window with wxRESIZE_BORDER is sized by its left, right and bottom edges
++    bool HasResizeBorder() const;
++    virtual void OnAnimationFrame() wxOVERRIDE;
++
+ private:
+     void Init();
+ 
+@@ -86,6 +93,8 @@
+     void StartDrag(const wxPoint& pos);
+     void EndDrag();
+     void DragMove(const wxPoint& pos);
++    int GetResizeEdges(const wxPoint& pos) const;
++    void SetResizeCursor(int edges);
+ 
+     void OnNcPaint(wxNcPaintEvent& event);
+     void OnMouseDown(wxMouseEvent& event);
+@@ -100,6 +109,12 @@
+     bool m_isDragging;
+     wxPoint m_dragOffset;
+ 
++    int m_resizeEdges;
++    bool m_hasResizeCursor;
++    wxPoint m_resizeStart;
++    wxRect m_resizeStartRect;
++    wxRect m_resizeRect;
++
+     friend class wxApp;
+ 
+     wxDECLARE_EVENT_TABLE();
+--- a/include/wx/wasm/window.h
++++ b/include/wx/wasm/window.h
+@@ -45,6 +45,8 @@
+ 
+     virtual void WarpPointer(int x, int y) wxOVERRIDE;
+ 
++    // ut3 painting: paints what waits for a frame of the page, if none came for a while (a long task)
++    virtual void Update() wxOVERRIDE;
+     virtual void Refresh(bool eraseBackground = true,
+                          const wxRect *rect = (const wxRect *) NULL) wxOVERRIDE;
+ 
+--- a/src/aui/framemanager.cpp
++++ b/src/aui/framemanager.cpp
+@@ -3936,11 +3936,13 @@
+         dc = client_dc;
+     }
+ 
++#ifndef __WXWASM__ // (ut3 docking: a client DC starts at the client area there)
+     // if the frame has a toolbar, the client area
+     // origin will not be (0,0).
+     wxPoint pt = m_frame->GetClientAreaOrigin();
+     if (pt.x != 0 || pt.y != 0)
+         dc->SetDeviceOrigin(pt.x, pt.y);
++#endif
+ 
+     // render all the items
+     Render(dc);
+@@ -4097,11 +4099,13 @@
+     // now repaint the button with hover state
+     wxClientDC cdc(m_frame);
+ 
++#ifndef __WXWASM__
+     // if the frame has a toolbar, the client area
+     // origin will not be (0,0).
+     wxPoint pt = m_frame->GetClientAreaOrigin();
+     if (pt.x != 0 || pt.y != 0)
+         cdc.SetDeviceOrigin(pt.x, pt.y);
++#endif
+ 
+     if (hit_test->pane)
+     {
+--- a/src/univ/dialog.cpp
++++ b/src/univ/dialog.cpp
+@@ -210,6 +210,10 @@
+     // ut3 modal loop: on a worker the program can wait for EndModal
+     {
+         wxWindowDisabler disabler(this);
++        // (the engine's views are not to be used either: the program takes their input after the dialog)
++        static int s_modalDialogs = 0;
++        s_modalDialogs++;
++        MAIN_THREAD_ASYNC_EM_ASM({ document.getElementById('canvas').style.pointerEvents = 'none'; });
+         while ( m_isShowingModal )
+         {
+             emscripten_current_thread_process_queued_calls();
+@@ -219,6 +223,10 @@
+             if ( m_isShowingModal )
+                 emscripten_thread_sleep(10);
+         }
++        if ( --s_modalDialogs == 0 )
++        {
++            MAIN_THREAD_ASYNC_EM_ASM({ document.getElementById('canvas').style.pointerEvents = 'auto'; });
++        }
+     }
+     return GetReturnCode();
+ /*
+--- a/src/univ/framuniv.cpp
++++ b/src/univ/framuniv.cpp
+@@ -34,7 +34,6 @@
+ // ============================================================================
+ 
+ wxBEGIN_EVENT_TABLE(wxFrame, wxFrameBase)
+-    EVT_SIZE(wxFrame::OnSize)
+     EVT_SYS_COLOUR_CHANGED(wxFrame::OnSysColourChanged)
+ wxEND_EVENT_TABLE()
+ 
+@@ -71,7 +70,17 @@
+ // menu support
+ // ----------------------------------------------------------------------------
+ 
+-void wxFrame::OnSize(wxSizeEvent& event)
++// ut3 bars: placed before any size handler, which a program's own frame may have in place of this class's
++bool wxFrame::TryBefore(wxEvent& event)
++{
++    if ( event.GetEventType() == wxEVT_SIZE && event.GetEventObject() == this )
++    {
++        PositionBars();
++    }
++    return wxFrameBase::TryBefore(event);
++}
++
++void wxFrame::PositionBars()
+ {
+ #if wxUSE_MENUS
+     PositionMenuBar();
+@@ -82,8 +91,6 @@
+ #if wxUSE_TOOLBAR
+     PositionToolBar();
+ #endif // wxUSE_TOOLBAR
+-
+-    event.Skip();
+ }
+ 
+ #if wxUSE_MENUS
+--- a/src/univ/menu.cpp
++++ b/src/univ/menu.cpp
+@@ -1997,11 +1997,10 @@
+ 
+     if ( IsCreated() )
+     {
+-        // reparent if necessary
+-        if ( m_frameLast != frame )
+-        {
+-            Reparent(frame);
+-        }
++        // (ut3 menu bars: Detach() took it out of its frame's children, and the base class above has only named the
++        // new frame as its parent)
++        SetParent(NULL);
++        Reparent(frame);
+ 
+         // show it back - was hidden by Detach()
+         Show();
+@@ -2761,10 +2760,9 @@
+ {
+     m_shouldShowMenu = false;
+     m_menuShown = NULL;
+-    if ( dismissMenuBar )
+-    {
+-        OnDismiss();
+-    }
++    // (ut3 menu bars: also after Escape, which left the bar holding the mouse with no menu open)
++    wxUnusedVar(dismissMenuBar);
++    OnDismiss();
+ }
+ 
+ void wxMenuBar::OnDismiss()
+--- a/src/univ/textctrl.cpp
++++ b/src/univ/textctrl.cpp
+@@ -4947,7 +4947,11 @@
+             {
+                 switch ( keycode )
+                 {
+-                    case 'A':
++                    case 'A': // (ut3 text boxes: all of the text, and Ctrl+Y to redo, as everywhere)
++                        wxStaticCast(consumer->GetInputWindow(), wxTextCtrl)->SelectAll();
++                        return true;
++
++                    case 'Y':
+                         action = wxACTION_TEXT_REDO;
+                         break;
+ 
+--- a/src/univ/toolbar.cpp
++++ b/src/univ/toolbar.cpp
+@@ -523,9 +523,22 @@
+             tool->m_y += (m_defaultHeight - size.y)/2;
+             tool->m_width = size.x;
+             tool->m_height = size.y;
++            // ut3 tool bar controls: a control goes to its place with the layout (drawing the bar skips what has no
++            // bitmap, and so never moved one from the bar's corner)
++            control->Move(tool->m_x, tool->m_y);
+ 
+             *pCur += tool->m_width;
+         }
++        else // vertical control
++        {
++            wxControl *control = tool->GetControl();
++            wxSize size = control->GetSize();
++            tool->m_width = size.x;
++            tool->m_height = size.y;
++            control->Move(tool->m_x, tool->m_y);
++
++            *pCur += tool->m_height;
++        }
+         *pCur += margin;
+     }
+ 
+--- a/src/wasm/app.cpp
++++ b/src/wasm/app.cpp
+@@ -46,8 +46,22 @@
+     delete m_display;
+ }
+ 
++// ut3 painting: when the windows were last painted, and whether they are being painted
++static double s_lastPaint = 0;
++static bool s_isPainting = false;
++static const double LATE_PAINT_MS = 50;
++
++void wxApp::PaintIfLate()
++{
++    if (!s_isPainting && emscripten_get_now() - s_lastPaint > LATE_PAINT_MS)
++    {
++        Paint();
++    }
++}
++
+ void wxApp::Paint()
+ {
++    s_isPainting = true;
+     wxWindow *topWindow = GetTopWindow();
+     wxASSERT(topWindow != NULL);
+ 
+@@ -65,6 +79,9 @@
+             window->HandlePaintRequests();
+         }
+     }
++
++    s_isPainting = false;
++    s_lastPaint = emscripten_get_now();
+ }
+ 
+ bool wxApp::IsKeyPressed(long keyCode)
+@@ -256,6 +273,15 @@
+         if (g_mouseWindow != NULL)
+         {
+             wxEventType eventType = event->GetEventType();
++            // ut3 window stacking: a press brings its window up, unless a modal dialog keeps it from being used
++            if (event->ButtonDown() || event->ButtonDClick())
++            {
++                wxNonOwnedWindow *topLevel = g_mouseWindow->GetTopLevelWindow();
++                if (topLevel->IsEnabled())
++                {
++                    topLevel->Raise();
++                }
++            }
+             // Enter window and leave window events are handled above.
+             if (eventType != wxEVT_ENTER_WINDOW && eventType != wxEVT_LEAVE_WINDOW)
+             {
+--- a/src/wasm/dcclient.cpp
++++ b/src/wasm/dcclient.cpp
+@@ -32,7 +32,8 @@
+     m_window = win;
+     m_contentScaleFactor = wxContentScaleFactor();
+ 
+-    if (win->IsTopLevel())
++    // (ut3 menu bars: one that is off its frame lies in no window; it only measures its text)
++    if (win->IsTopLevel() || win->GetTopLevelWindow() == NULL)
+     {
+         if (isClient)
+             Create(wxRect(win->GetClientAreaOrigin(), win->GetSize()));
+@@ -107,7 +108,12 @@
+ 
+ void wxWindowDCImpl::Create(const wxRect& rect)
+ {
+-    int windowId = m_window->GetTopLevelWindow()->GetCSSId();
++    wxNonOwnedWindow *topLevel = m_window->GetTopLevelWindow();
++    if (topLevel == NULL)
++    {
++        topLevel = static_cast<wxNonOwnedWindow*>(wxTopLevelWindows.GetFirst()->GetData()); // the main window
++    }
++    int windowId = topLevel->GetCSSId();
+ 
+     // ut3 async drawing: the context's number is chosen here (the page's own numbers stay below these)
+     static int s_nextJsId = 0x40000000;
+--- a/src/wasm/nonownedwnd.cpp
++++ b/src/wasm/nonownedwnd.cpp
+@@ -15,6 +15,57 @@
+ 
+ #include <emscripten.h>
+ 
++// ut3 window stacking: wxTopLevelWindows is the order the windows lie in, the main window's first and the topmost last.
++// The search for the window under the pointer goes by it, and the page's z-indices are given in the same order.
++static int s_topZIndex = 10;
++static int s_bottomZIndex = 10;
++
++void wxNonOwnedWindow::MoveInStack(bool toTop)
++{
++    if (IsMainFrame())
++    {
++        return;
++    }
++    // (the nodes keep their places and pass the windows along: a loop over the list may be under way)
++    wxWindowList::compatibility_iterator node = wxTopLevelWindows.Find(this);
++    if (!node)
++    {
++        return;
++    }
++    const wxWindowList::compatibility_iterator first = wxTopLevelWindows.GetFirst();
++    for (;;)
++    {
++        wxWindowList::compatibility_iterator next = toTop ? node->GetNext() : node->GetPrevious();
++        if (!next || next == first)
++        {
++            break;
++        }
++        node->SetData(next->GetData());
++        node = next;
++    }
++    node->SetData(this);
++
++    const int zIndex = toTop ? ++s_topZIndex : --s_bottomZIndex;
++    MAIN_THREAD_ASYNC_EM_ASM({
++        setWindowZIndex($0, $1);
++    }, GetCSSId(), zIndex);
++}
++
++// The windows this one owns, in the order they lie in.
++wxVector<wxWindow*> wxNonOwnedWindow::GetOwnedWindows() const
++{
++    wxVector<wxWindow*> owned;
++    for (wxWindowList::compatibility_iterator node = wxTopLevelWindows.GetFirst(); node; node = node->GetNext())
++    {
++        wxWindow *window = node->GetData();
++        if (window != this && window->GetParent() != NULL && window->GetParent()->GetTopLevelWindow() == this)
++        {
++            owned.push_back(window);
++        }
++    }
++    return owned;
++}
++
+ void wxNonOwnedWindow::Init()
+ {
+     m_cssId = wxID_NONE;
+@@ -65,6 +116,7 @@
+     }
+ 
+     wxTopLevelWindows.Append(this);
++    MoveInStack(true);
+ 
+     //printf("CreateWindow: %d\n", m_cssId);
+ 
+@@ -103,6 +155,11 @@
+         MAIN_THREAD_EM_ASM({
+             setWindowVisibility($0, $1);
+         }, GetCSSId(), show);
++        // ut3 window stacking: a window that is shown comes up over the others
++        if (show)
++        {
++            Raise();
++        }
+     }
+ 
+     return ret;
+@@ -110,40 +167,32 @@
+ 
+ void wxNonOwnedWindow::Raise()
+ {
+-    MAIN_THREAD_EM_ASM({
+-        raiseWindow($0);
+-    }, GetCSSId());
+-
+-    for (wxWindowList::iterator windowIter = wxTopLevelWindows.begin();
+-         windowIter != wxTopLevelWindows.end();
+-         ++windowIter)
+-    {
+-        wxWindow *window = *windowIter;
+-        if (window->GetParent() != NULL &&
+-            window->GetParent()->GetTopLevelWindow() == this)
+-        {
+-            window->Raise();
+-        }
++    // (the main window lies under every other one, whoever owns it)
++    if (IsMainFrame())
++    {
++        return;
++    }
++    MoveInStack(true);
++
++    const wxVector<wxWindow*> owned = GetOwnedWindows();
++    for (size_t i = 0; i < owned.size(); ++i)
++    {
++        owned[i]->Raise();
+     }
+ }
+ 
+ void wxNonOwnedWindow::Lower()
+ {
+-    for (wxWindowList::iterator windowIter = wxTopLevelWindows.begin();
+-         windowIter != wxTopLevelWindows.end();
+-         ++windowIter)
+-    {
+-        wxWindow *window = *windowIter;
+-        if (window->GetParent() != NULL &&
+-            window->GetParent()->GetTopLevelWindow() == this)
+-        {
+-            window->Lower();
+-        }
++    if (IsMainFrame())
++    {
++        return;
+     }
+-
+-    MAIN_THREAD_EM_ASM({
+-        lowerWindow($0);
+-    }, GetCSSId());
++    const wxVector<wxWindow*> owned = GetOwnedWindows();
++    for (size_t i = owned.size(); i-- > 0;)
++    {
++        owned[i]->Lower();
++    }
++    MoveInStack(false);
+ }
+ 
+ void wxNonOwnedWindow::HandlePaintRequests()
+--- a/src/wasm/toplevel.cpp
++++ b/src/wasm/toplevel.cpp
+@@ -27,6 +27,12 @@
+ static const wxCoord MINIMIZE_BUTTON_SIZE = 16;
+ static const wxCoord MINIMIZE_BUTTON_PADDING = 3;
+ 
++// ut3 resize border: its width, how far from a corner it sizes both ways, and the least a window is sized to
++static const wxCoord RESIZE_BORDER = 4;
++static const wxCoord RESIZE_CORNER = 16;
++static const wxCoord RESIZE_MIN_WIDTH = 120;
++static const wxCoord RESIZE_MIN_HEIGHT = 80;
++
+ // ----------------------------------------------------------------------------
+ // wxTopLevelWindowWasm
+ // ----------------------------------------------------------------------------
+@@ -64,6 +70,13 @@
+     m_isActive = false;
+     m_minimizeButtonRect = wxRect(0, 0, MINIMIZE_BUTTON_SIZE, MINIMIZE_BUTTON_SIZE);
+     m_isDragging = false;
++    m_resizeEdges = 0;
++    m_hasResizeCursor = false;
++}
++
++bool wxTopLevelWindowWasm::HasResizeBorder() const
++{
++    return HasTitleBar() && (GetWindowStyle() & wxRESIZE_BORDER);
+ }
+ 
+ bool wxTopLevelWindowWasm::HasTitleBar() const
+@@ -81,6 +94,10 @@
+     {
+         origin.y += TITLE_BAR_HEIGHT;
+     }
++    if (HasResizeBorder())
++    {
++        origin.x += RESIZE_BORDER;
++    }
+ 
+     return origin;
+ }
+@@ -93,6 +110,17 @@
+     {
+         *height = wxMax(*height - TITLE_BAR_HEIGHT, 0);
+     }
++    if (HasResizeBorder())
++    {
++        if (width)
++        {
++            *width = wxMax(*width - 2 * RESIZE_BORDER, 0);
++        }
++        if (height)
++        {
++            *height = wxMax(*height - RESIZE_BORDER, 0);
++        }
++    }
+ }
+ 
+ void wxTopLevelWindowWasm::DoSetClientSize(int width, int height)
+@@ -101,6 +129,11 @@
+     {
+         height += TITLE_BAR_HEIGHT;
+     }
++    if (HasResizeBorder())
++    {
++        width += 2 * RESIZE_BORDER;
++        height += RESIZE_BORDER;
++    }
+ 
+     wxTopLevelWindowBase::DoSetClientSize(width, height);
+ }
+@@ -228,6 +261,59 @@
+     Move(pos - m_dragOffset);
+ }
+ 
++// The edges a press at a place of the window takes hold of (wxLEFT, wxRIGHT, wxBOTTOM), near a corner both of its edges.
++int wxTopLevelWindowWasm::GetResizeEdges(const wxPoint& pos) const
++{
++    const wxSize size = GetSize();
++    if (!HasResizeBorder() || pos.y < TITLE_BAR_HEIGHT || pos.x < 0 || pos.x >= size.x || pos.y >= size.y)
++    {
++        return 0;
++    }
++    const bool onSide = pos.x < RESIZE_BORDER || pos.x >= size.x - RESIZE_BORDER;
++    const bool onBottom = pos.y >= size.y - RESIZE_BORDER;
++    int edges = 0;
++    if (onSide || onBottom)
++    {
++        if (pos.x < (onBottom ? RESIZE_CORNER : RESIZE_BORDER))
++        {
++            edges |= wxLEFT;
++        }
++        else if (pos.x >= size.x - (onBottom ? RESIZE_CORNER : RESIZE_BORDER))
++        {
++            edges |= wxRIGHT;
++        }
++        if (pos.y >= size.y - (onSide ? RESIZE_CORNER : RESIZE_BORDER))
++        {
++            edges |= wxBOTTOM;
++        }
++    }
++    return edges;
++}
++
++void wxTopLevelWindowWasm::SetResizeCursor(int edges)
++{
++    if (edges)
++    {
++        wxSetCursor(wxCursor(edges == wxBOTTOM ? wxCURSOR_SIZENS :
++                             edges == (wxLEFT | wxBOTTOM) ? wxCURSOR_SIZENESW :
++                             edges == (wxRIGHT | wxBOTTOM) ? wxCURSOR_SIZENWSE : wxCURSOR_SIZEWE));
++    }
++    else if (m_hasResizeCursor)
++    {
++        wxSetCursor(*wxSTANDARD_CURSOR);
++    }
++    m_hasResizeCursor = edges != 0;
++}
++
++// (the size a drag asks for is taken once a frame, however many moves of the pointer came in)
++void wxTopLevelWindowWasm::OnAnimationFrame()
++{
++    if (m_resizeEdges && m_resizeRect != GetRect())
++    {
++        SetSize(m_resizeRect);
++    }
++}
++
+ void wxTopLevelWindowWasm::OnNcPaint(wxNcPaintEvent& WXUNUSED(event))
+ {
+     if (HasTitleBar())
+@@ -240,6 +326,15 @@
+ 
+         dc.DrawRectangle(ncRect);
+ 
++        // ut3 resize border: what is around the client area (the bars draw over it), whoever erases that
++        const wxRect client(GetClientAreaOrigin(), GetClientSize());
++        const wxSize size = GetSize();
++        dc.SetBrush(wxBrush(GetBackgroundColour()));
++        dc.DrawRectangle(0, TITLE_BAR_HEIGHT, size.x, client.y - TITLE_BAR_HEIGHT);
++        dc.DrawRectangle(0, client.y, client.x, size.y - client.y);
++        dc.DrawRectangle(client.GetRight() + 1, client.y, size.x - client.GetRight() - 1, size.y - client.y);
++        dc.DrawRectangle(client.x, client.GetBottom() + 1, client.width, size.y - client.GetBottom() - 1);
++
+         DrawTitleText(dc, ncRect);
+         DrawMinimizeButton(dc, ncRect);
+     }
+@@ -255,6 +350,12 @@
+         {
+             StartDrag(pos);
+         }
++        else if ((m_resizeEdges = GetResizeEdges(pos)) != 0)
++        {
++            m_resizeStart = ClientToScreen(event.GetPosition());
++            m_resizeStartRect = m_resizeRect = GetRect();
++            CaptureMouse();
++        }
+     }
+ }
+ 
+@@ -264,6 +365,13 @@
+     {
+         EndDrag();
+     }
++    if (m_resizeEdges)
++    {
++        OnAnimationFrame();
++        m_resizeEdges = 0;
++        ReleaseMouse();
++        return;
++    }
+ 
+     if (HasTitleBar())
+     {
+@@ -278,6 +386,13 @@
+ 
+ void wxTopLevelWindowWasm::OnMotion(wxMouseEvent& event)
+ {
++    // ut3 resize border: a release the page did not tell of ends the drag
++    if (m_resizeEdges && !event.LeftIsDown())
++    {
++        OnMouseUp(event);
++        return;
++    }
++
+     if (m_isDragging)
+     {
+         if (event.Dragging())
+@@ -289,4 +404,27 @@
+             EndDrag();
+         }
+     }
++    else if (m_resizeEdges)
++    {
++        const wxPoint moved = ClientToScreen(event.GetPosition()) - m_resizeStart;
++        const wxSize least(wxMax(GetMinWidth(), RESIZE_MIN_WIDTH), wxMax(GetMinHeight(), RESIZE_MIN_HEIGHT));
++        m_resizeRect = m_resizeStartRect;
++        if (m_resizeEdges & wxLEFT)
++        {
++            m_resizeRect.width = wxMax(m_resizeStartRect.width - moved.x, least.x);
++            m_resizeRect.x = m_resizeStartRect.GetRight() + 1 - m_resizeRect.width;
++        }
++        else if (m_resizeEdges & wxRIGHT)
++        {
++            m_resizeRect.width = wxMax(m_resizeStartRect.width + moved.x, least.x);
++        }
++        if (m_resizeEdges & wxBOTTOM)
++        {
++            m_resizeRect.height = wxMax(m_resizeStartRect.height + moved.y, least.y);
++        }
++    }
++    else
++    {
++        SetResizeCursor(GetResizeEdges(event.GetPosition() + GetClientAreaOrigin()));
++    }
+ }
+--- a/src/wasm/window.cpp
++++ b/src/wasm/window.cpp
+@@ -231,6 +231,14 @@
+     wxFAIL_MSG("WarpPointer is not supported");
+ }
+ 
++void wxWindowWasm::Update()
++{
++    if (wxTheApp && IsShownOnScreen())
++    {
++        wxTheApp->PaintIfLate();
++    }
++}
++
+ void wxWindowWasm::Refresh(bool WXUNUSED(eraseBackground), const wxRect *WXUNUSED(rect))
+ {
+     //printf("Refresh: %p %d %d\n", this, IsShown(), IsFrozen());
+@@ -250,16 +258,14 @@
+ 
+ void wxWindowWasm::Invalidate(bool needsPaint)
+ {
+-    if (!m_childNeedsPaint || m_selfNeedsPaint != needsPaint)
+-    {
+-        m_selfNeedsPaint |= needsPaint;
+-        m_childNeedsPaint = true;
++    // (ut3 painting: always told to the parent, which may have painted without this window, hidden or frozen then)
++    m_selfNeedsPaint |= needsPaint;
++    m_childNeedsPaint = true;
+ 
+-        if (GetParent())
+-        {
+-            bool parentNeedsPaint = needsPaint && HasTransparentBackground();
+-            GetParent()->Invalidate(parentNeedsPaint);
+-        }
++    if (GetParent())
++    {
++        bool parentNeedsPaint = needsPaint && HasTransparentBackground();
++        GetParent()->Invalidate(parentNeedsPaint);
+     }
+ }
+ 
+@@ -426,7 +432,8 @@
+ {
+     wxWindowWasm* window = this;
+ 
+-    while (!window->IsTopLevel())
++    // (ut3 menu bars: NULL for one that is off its frame, and for its menus)
++    while (window != NULL && !window->IsTopLevel())
+     {
+         window = window->GetParent();
+     }
+@@ -714,9 +721,23 @@
+     return wxTheApp->IsKeyPressed(keyCode);
+ }
+ 
++// (src/common/utilscmn.cpp: the deepest child of a window at a point; no header declares it)
++extern wxWindow* wxFindWindowAtPoint(wxWindow* win, const wxPoint& pt);
++
+ wxWindow* wxFindWindowAtPoint(const wxPoint& pt)
+ {
+-    return wxGenericFindWindowAtPoint(pt);
++    // ut3 window stacking: the topmost window at the point has it; a child that is wider than its window (a tool bar)
++    // takes nothing outside of it
++    for (wxWindowList::compatibility_iterator node = wxTopLevelWindows.GetLast(); node; node = node->GetPrevious())
++    {
++        wxWindow* window = node->GetData();
++        if (window->IsShown() && window->GetRect().Contains(pt))
++        {
++            wxWindow* found = wxFindWindowAtPoint(window, pt);
++            return found ? found : window;
++        }
++    }
++    return NULL;
+ }
+ 
+ 

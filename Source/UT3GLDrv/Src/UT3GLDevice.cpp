@@ -17,6 +17,9 @@
 */
 #if PLATFORM_WEB
 static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE GWebGLContext = 0;
+#if UT3_WITH_UNREALED
+extern "C" void emscripten_glGetBufferSubData(GLenum Target,GLintptr Offset,GLsizeiptr Size,void* Data);
+#endif
 #endif
 
 /** A function of the OpenGL library by name. */
@@ -711,6 +714,9 @@ void FOpenGLDynamicRHI::InitContext()
 		GL.GetCompressedTexImage = NULL;
 #if !PLATFORM_WEB
 		GL.GetBufferSubData = NULL;
+#elif UT3_WITH_UNREALED
+		// (WebGL 2 has it, Emscripten's table of function names does not: the editor's wireframe views read indices)
+		GL.GetBufferSubData = emscripten_glGetBufferSubData;
 #endif
 	}
 	*(void**)&GL.TexStorage2D = OpenGLGetProcAddress("glTexStorage2D");
@@ -1402,9 +1408,27 @@ void FOpenGLDynamicRHI::ShowPageViews(FOpenGLViewport* Viewport,UINT SourceSizeX
 	GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
 	GL.ClearColor(0.0f,0.0f,0.0f,0.0f);
 	GL.Clear(GL_COLOR_BUFFER_BIT);
+#if UT3_WITH_UNREALED
+	// (in the order their windows lie in: a floating window's view covers the main frame's)
+	TArray<FOpenGLViewport*> StackedViews;
+	TArray<INT> Stacks;
 	for( INT ViewportIndex = 0; ViewportIndex < Viewports.Num(); ViewportIndex++ )
 	{
-		FOpenGLViewport* View = Viewports(ViewportIndex);
+		const INT Stack = GRHIPageViewStack ? GRHIPageViewStack((void*)Viewports(ViewportIndex)->GetWindow()) : 0;
+		INT InsertAt = Stacks.Num();
+		while( InsertAt > 0 && Stacks(InsertAt - 1) > Stack )
+		{
+			InsertAt--;
+		}
+		Stacks.InsertItem(Stack,InsertAt);
+		StackedViews.InsertItem(Viewports(ViewportIndex),InsertAt);
+	}
+#else
+	const TArray<FOpenGLViewport*>& StackedViews = Viewports;
+#endif
+	for( INT ViewportIndex = 0; ViewportIndex < StackedViews.Num(); ViewportIndex++ )
+	{
+		FOpenGLViewport* View = StackedViews(ViewportIndex);
 		INT X = 0, Y = 0, SizeX = 0, SizeY = 0;
 		if( !View->KeptFramebuffer || !GRHIPageViewRect((void*)View->GetWindow(),X,Y,SizeX,SizeY) || SizeX <= 0 || SizeY <= 0 )
 		{

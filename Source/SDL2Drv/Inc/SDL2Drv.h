@@ -16,9 +16,14 @@ class FSDL2Viewport;
 
 #if PLATFORM_WEB
 /** In a page: where a window of the toolkit is on the page (its client area's top left, in CSS pixels), the toolkit's
- *  page window it lies in (0 for the main one), and whether it is shown there; set by whoever knows the toolkit
- *  (UnrealEd). */
-extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer );
+ *  page window it lies in (0 for the main one), how many windows lie under that one, and whether it is shown there; set
+ *  by whoever knows the toolkit (UnrealEd). */
+extern UBOOL (*GSDL2PageWindowOrigin)( void* ParentWindow, INT& OutX, INT& OutY, INT& OutLayer, INT& OutStack );
+/** In a page: a view inside this window of the toolkit was pressed (the toolkit does not hear of it); set as the above. */
+extern void (*GSDL2PageWindowPressed)( void* ParentWindow );
+/** In a page, where the views and the toolkit both hear every key: whether the keys are the toolkit's now (one of its
+ *  controls has the focus); set as the above. */
+extern UBOOL (*GSDL2PageToolkitHasKeys)();
 /** In a page: the editor's view with this handle (FViewport::GetWindow) is to have the page's canvas. */
 void appSDL2GiveCanvasTo( void* Window );
 #endif
@@ -230,6 +235,10 @@ public:
 	static FSDL2Viewport* PageCanvasHolder( TArray<FSDL2Viewport*>& Viewports );
 	/** In a page: where the view with this window handle is shown in the canvas (GRHIPageViewRect). */
 	static UBOOL PageViewRect( void* WindowHandle, INT& OutX, INT& OutY, INT& OutSizeX, INT& OutSizeY );
+	/** In a page: how many of the toolkit's windows lie under the view's with this window handle (GRHIPageViewStack). */
+	static INT PageViewStack( void* WindowHandle );
+	/** In a page: the topmost view of the editor at a place in the canvas, if any. */
+	static FSDL2Viewport* PageViewAt( TArray<FSDL2Viewport*>& Viewports, INT X, INT Y );
 	/** In a page, before a viewport is drawn: the game's frame takes the shape of what is drawn, a menu's or play's (GWebViewportBeforeDraw). */
 	static void WebBeforeDraw( FViewport* InViewport );
 #endif
@@ -271,6 +280,8 @@ private:
 	INT						PageOffsetX;
 	INT						PageOffsetY;
 	INT						PageLayer;
+	/** How many of the toolkit's windows lie under that one. */
+	INT						PageStack;
 	FString					Name;
 
 	UBOOL					bPerformingSize;	// TRUE when the game is resizing inside Resize()
