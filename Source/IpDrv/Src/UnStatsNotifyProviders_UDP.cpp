@@ -15,10 +15,15 @@
  */
 UBOOL FStatNotifyProvider_UDP::Init(void)
 {
-#if PLATFORM_WEB
+#if PLATFORM_WEB || SHIPPING_PC_GAME
 	// (no UDP there, and its two threads would come out of the page's small pool)
 	return FALSE;
 #endif
+	// Its port sends the game's statistics to anyone who asks: opened on request only, as the debug channel.
+	if (!FDebugServer::IsRequested())
+	{
+		return FALSE;
+	}
 	INT ListenPort = 13000;
 	// Read the port that is to be used for listening for client broadcasts
 	GConfig->GetInt(TEXT("StatNotifyProviders.StatNotifyProvider_UDP"),

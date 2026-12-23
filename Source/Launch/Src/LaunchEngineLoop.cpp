@@ -1682,8 +1682,12 @@ INT FEngineLoop::PreInit( const TCHAR* CmdLine )
 	// create global debug communications object (for talking to UnrealConsole)
 //#if CONSOLE
 #if !FINAL_RELEASE && !SHIPPING_PC_GAME && WITH_UE3_NETWORKING && !PLATFORM_WEB
-	GDebugChannel = new FDebugServer();
-	GDebugChannel->Init(DefaultDebugChannelReceivePort, DefaultDebugChannelSendPort);
+	// (it runs the commands of anyone who reaches its port: opened only on request, as the remote console in it)
+	if( FDebugServer::IsRequested() )
+	{
+		GDebugChannel = new FDebugServer();
+		GDebugChannel->Init(DefaultDebugChannelReceivePort, DefaultDebugChannelSendPort);
+	}
 #endif
 //#endif
 

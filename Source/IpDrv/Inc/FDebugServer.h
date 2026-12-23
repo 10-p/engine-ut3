@@ -599,6 +599,9 @@ public:
 	 */
 	FDebugServer();
 
+	/** Whether the command line asks for the debug channel and the remote console: -remoteconsole, or -debugconsoleport=N. */
+	static UBOOL IsRequested();
+
 	/**
 	 * Initializes the threads that handle the network layer
 	 */
