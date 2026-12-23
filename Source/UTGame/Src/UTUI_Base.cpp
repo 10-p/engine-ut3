@@ -817,9 +817,9 @@ void UUTUIScene::AppendPersistentSwitches( FString& ExtraSwitches )
 /** Starts a dedicated server. */
 void UUTUIScene::StartDedicatedServer(const FString &TravelURL)
 {
-	if( GIsNetClient )
+	if( appIsServerScript() )
 	{
-		debugf( NAME_Warning, TEXT("StartDedicatedServer: not while playing on a server") );
+		debugf( NAME_Warning, TEXT("StartDedicatedServer: refused, a server's script may be asking") );
 		return;
 	}
 

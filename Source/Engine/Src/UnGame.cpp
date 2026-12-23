@@ -1541,7 +1541,7 @@ UBOOL UGameEngine::Browse( FURL URL, FString& Error )
 	}
 	if( URL.IsLocalInternal() )
 	{
-		if( GIsNetClient )
+		if( appIsServerScript() )
 		{
 			// A server sends its players to a map by its name, not to a file by its path.
 			URL.Map = appScriptFilename( *URL.Map );

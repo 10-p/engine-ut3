@@ -23,6 +23,10 @@ protected:
 	 */
 	UBOOL DoesProfileExist(void);
 
+	/** The profile's folder and extension as the game started with them: a server's script changes neither */
+	static FString StartProfileDirectory;
+	static FString StartProfileExtension;
+
 	/**
 	 * Builds a file name for the user's profile data
 	 */
@@ -30,7 +34,8 @@ protected:
 	{
 		// The class's login name names the file, not the nick (the name the game starts with, Init): one profile
 		// holds the player's settings and progress whatever name they play under
-		return ProfileDataDirectory * appScriptFilename( *GetClass()->GetDefaultObject<UOnlineSubsystemPC>()->LoggedInPlayerName ) + appScriptFilename( *ProfileDataExtension );
+		const FString ProfileName = appScriptFilename( *GetClass()->GetDefaultObject<UOnlineSubsystemPC>()->LoggedInPlayerName );
+		return appIsServerScript() ? StartProfileDirectory * ProfileName + StartProfileExtension : ProfileDataDirectory * ProfileName + ProfileDataExtension;
 	}
 
 public:

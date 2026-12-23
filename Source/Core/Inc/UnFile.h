@@ -234,6 +234,8 @@ void appLaunchURL( const TCHAR* URL, const TCHAR* Parms=NULL, FString* Error=NUL
 UBOOL appIsWebURL( const TCHAR* URL );
 FString appPlainFilename( const TCHAR* InName );
 FString appScriptFilename( const TCHAR* InName );
+UBOOL appIsServerScript();
+void appNotePackageOpened( const TCHAR* Filename );
 /**
  * Creates a new process and its primary thread. The new process runs the
  * specified executable file in the security context of the calling process.

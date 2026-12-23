@@ -129,6 +129,7 @@ void UModel::Serialize( FArchive& Ar )
 		// more zones than a level can have
 		Ar.SetInError();
 		NumZones = 0;
+		return;
 	}
 	for( INT i=0; i<NumZones; i++ )
 	{

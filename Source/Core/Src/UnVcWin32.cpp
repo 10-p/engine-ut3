@@ -516,8 +516,8 @@ FString appSystemTimeString( void )
 //
 void appLaunchURL( const TCHAR* URL, const TCHAR* Parms, FString* Error )
 {
-	// Web pages, and the game's own programs outside a server's level.
-	if( !appIsWebURL(URL) && (GIsNetClient || appStrchr(URL,':')) )
+	// Web pages, and the game's own programs unless a server's script may ask.
+	if( !appIsWebURL(URL) && (appIsServerScript() || appStrchr(URL,':')) )
 	{
 		debugf( NAME_Warning, TEXT("Not opening %s: not a web address"), URL );
 		if( Error )

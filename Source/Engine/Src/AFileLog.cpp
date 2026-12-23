@@ -15,9 +15,9 @@ IMPLEMENT_CLASS(AFileLog);
 UBOOL AFileWriter::OpenFile(const FString& ScriptFilename,BYTE InFileType,const FString& ScriptExtension,UBOOL bUnique, UBOOL bIncludeTimeStamp)
 {
 #if !(NO_LOGGING || FINAL_RELEASE)
-	// On a server's level: a file of the type's own kind, in the type's own folder.
+	// A server's script: a file of the type's own kind, in the type's own folder.
 	const FString InFilename = appScriptFilename( *ScriptFilename );
-	const FString InExtension = GIsNetClient ? FString(TEXT("")) : ScriptExtension;
+	const FString InExtension = appIsServerScript() ? FString(TEXT("")) : ScriptExtension;
 
 	if (ArchivePtr == NULL)
 	{

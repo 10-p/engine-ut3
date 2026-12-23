@@ -7,6 +7,9 @@
 
 IMPLEMENT_CLASS(UOnlineSubsystemPC);
 
+FString UOnlineSubsystemPC::StartProfileDirectory;
+FString UOnlineSubsystemPC::StartProfileExtension;
+
 /**
  * The name the game starts with: the default URL's Name (the game ini's [DefaultPlayer]), or the Name option of the
  * URL that starts the command line, read as UGameEngine::Init reads it.
@@ -77,6 +80,8 @@ UBOOL UOnlineSubsystemPC::Init(void)
 	{
 		ProfileDataDirectory = TEXT(".\\");
 	}
+	StartProfileDirectory = ProfileDataDirectory;
+	StartProfileExtension = ProfileDataExtension;
 	// The player's nick is the name the game starts with, as a retail player's login name is the name the menus
 	// start a game with: the profile's settings rename the player to the nick (LoadSettingsFromProfile's SetName)
 	const FString StartupName = GetStartupPlayerName();

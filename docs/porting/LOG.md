@@ -9346,6 +9346,8 @@ The rules are BUILD.md's ("On a network"). Found on the way:
 - Every build uncompresses LZO data with the library's bounded routine, as Windows' did.
 - The error text of a host name that does not resolve is reached through a whole pointer on 64-bit builds
   (`FResolveInfo::Dispose`).
+- A package from the download cache is known by its path as well as by its name (32 hexadecimal digits, or Windows'
+  short form of them): the cache's folder is a setting, and a path can be written in many ways (`appNotePackageOpened`).
 - The page has no voice channel: `UNetConnection::InitConnection` makes one for the UDP driver's connections only.
 - All 2,213 packages of the game folder and the demo pass the loader's checks. The most net objects a package has are
   134,416 (the limit is 1,048,576), and a compressed package's first chunk begins with its name table.

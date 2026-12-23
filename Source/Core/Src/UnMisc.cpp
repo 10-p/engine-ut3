@@ -817,12 +817,82 @@ FString appPlainFilename( const TCHAR* InName )
 	return FString( InName ).Replace( TEXT("\\"), TEXT("_") ).Replace( TEXT("/"), TEXT("_") ).Replace( TEXT(":"), TEXT("_") );
 }
 
+/** Whether a package that a server sent was opened: what it left behind may act until the game exits. */
+static UBOOL GServerPackageOpened = FALSE;
+
 /**
- * A file name given by a script: on a server's level it names a file, not a folder.
+ * Whether a script that runs now may be a server's: the level is one, or a package that a server sent was opened. Such a
+ * script starts no programs and chooses no folders.
+ */
+UBOOL appIsServerScript()
+{
+	return GIsNetClient || GServerPackageOpened;
+}
+
+/**
+ * Whether a name is one the download cache gives: a package's id (32 hexadecimal digits), or Windows' short form of it.
+ */
+static UBOOL IsDownloadedName( const TCHAR* Name )
+{
+	INT Digits = 0;
+	while( appIsDigit(Name[Digits]) || (appToUpper(Name[Digits])>='A' && appToUpper(Name[Digits])<='F') )
+	{
+		Digits++;
+	}
+	return Digits>=32 || (Digits>0 && Digits<=6 && Name[Digits]=='~' && appIsDigit(Name[Digits+1]));
+}
+
+/** The folders of a path and its file name, without what Windows ignores: dots and blanks at the end of a name. */
+static void GetPathParts( const TCHAR* Path, TArray<FString>& Parts )
+{
+	FString( Path ).Replace( TEXT("\\"), TEXT("/") ).Replace( TEXT(":"), TEXT("/") ).ParseIntoArray( &Parts, TEXT("/"), TRUE );
+	for( INT PartIndex=Parts.Num()-1; PartIndex>=0; PartIndex-- )
+	{
+		FString& Part = Parts(PartIndex);
+		while( Part.Len()>0 && (Part.Right(1)==TEXT(".") || Part.Right(1)==TEXT(" ")) )
+		{
+			Part = Part.LeftChop(1);
+		}
+		if( Part.Len()==0 )
+		{
+			Parts.Remove( PartIndex );
+		}
+	}
+}
+
+/**
+ * Called with every package file that is opened, however its path is written: takes note of one from the download cache.
+ */
+void appNotePackageOpened( const TCHAR* Filename )
+{
+	// A dedicated server is sent no packages.
+	if( GServerPackageOpened || (GIsServer && !GIsClient) )
+	{
+		return;
+	}
+	TArray<FString> Parts, CacheParts;
+	GetPathParts( Filename, Parts );
+	if( GSys )
+	{
+		GetPathParts( *GSys->CachePath, CacheParts );
+	}
+	for( INT PartIndex=0; PartIndex<Parts.Num(); PartIndex++ )
+	{
+		if( IsDownloadedName( *Parts(PartIndex) ) || (CacheParts.Num()>0 && Parts(PartIndex)==CacheParts.Last()) )
+		{
+			debugf( TEXT("%s was sent by a server: scripts start no programs and choose no folders until the game exits"), Filename );
+			GServerPackageOpened = TRUE;
+			return;
+		}
+	}
+}
+
+/**
+ * A file name given by a script: a server's script names a file, not a folder.
  */
 FString appScriptFilename( const TCHAR* InName )
 {
-	return GIsNetClient ? appPlainFilename( InName ) : FString( InName );
+	return appIsServerScript() ? appPlainFilename( InName ) : FString( InName );
 }
 
 VARARG_BODY( FString, FString::Printf, const TCHAR*, VARARG_NONE )

@@ -811,6 +811,7 @@ UBOOL ULinkerLoad::CreateLoader()
 {
 	if( !Loader )
 	{
+		appNotePackageOpened( *Filename );
 		UBOOL bIsSeekFree = LoadFlags & LOAD_SeekFree;
 
 		// NOTE: Precached memory read gets highest priority, then memory reader, then seek free, then normal

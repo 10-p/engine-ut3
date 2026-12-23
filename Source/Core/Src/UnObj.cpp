@@ -4030,7 +4030,12 @@ static void PerformSetCommand( const TCHAR* Str, FOutputDevice& Ar, UBOOL bNotif
 	(	ParseToken( Str, ClassName, ARRAY_COUNT(ClassName), 1 )
 	&&	(Class=FindObject<UClass>( ANY_PACKAGE, ClassName))!=NULL )
 	{
-		if
+		if( appIsServerScript() && Class->IsChildOf( USystem::StaticClass() ) )
+		{
+			// The system's settings are the folders the engine reads and writes.
+			Ar.Logf( NAME_ExecWarning, TEXT("%s is not set by a server's script"), ClassName );
+		}
+		else if
 		(	ParseToken( Str, PropertyName, ARRAY_COUNT(PropertyName), 1 )
 		&&	(Property=FindField<UProperty>( Class, PropertyName))!=NULL )
 		{
