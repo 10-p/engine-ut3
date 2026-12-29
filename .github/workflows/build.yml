@@ -162,10 +162,10 @@ jobs:
         include:
           - preset: windows
             platform: windows-x86
-            format: pei-i386
+            format: coff-i386
           - preset: windows64
             platform: windows-x86_64
-            format: pei-x86-64
+            format: coff-x86-64
     env:
       UT3_XWIN: ${{ github.workspace }}/.xwin/splat
       XWIN_VERSION: 0.10.0
@@ -224,7 +224,7 @@ jobs:
           exe=build-${{ matrix.preset }}/Binaries/UT3.exe
           format=$(llvm-objdump -f "$exe" | sed -n 's/.*file format //p')
           echo "$exe: $format, $(stat -c%s "$exe") bytes"
-          [ "$format" = "${{ matrix.format }}" ] || [ "pei-$format" = "${{ matrix.format }}" ] || { echo "::error::$exe is $format"; exit 1; }
+          [ "$format" = "${{ matrix.format }}" ] || { echo "::error::$exe is $format, not ${{ matrix.format }}"; exit 1; }
           imports=$(llvm-objdump -p "$exe" | sed -n 's/^ *DLL Name: //p' | sort -fu)
           echo "$imports"
           bad=$(echo "$imports" | grep -iE '^(vcruntime|msvcp|msvcr|ucrtbase|api-ms-win-crt)' || true)
