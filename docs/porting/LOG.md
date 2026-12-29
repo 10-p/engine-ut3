@@ -9336,3 +9336,14 @@ turns in place about its middle.
   is 3.0 units from 2.7.3, 8.7 before.
 - Sixteen ragdolls falling: the joints' part of a step 0.3 ms before, 0.02 now, the solver's as before (0.6).
 - No package of the game (1,212 read) sets a velocity drive or a slerp drive on a joint: those laws are for mods.
+
+## The end of a run on EGL
+
+- With SDL on EGL (Wayland, the offscreen driver) a run ended in a SIGSEGV after the log had closed. Under gdb the stack is
+  ours: `exit()` runs `~TGlobalResource<FMaterialTileVertexBuffer>`, whose buffer calls `glDeleteBuffers` through a pointer
+  into a library that is no longer mapped. `USDL2Client::FinishDestroy` had ended SDL's video, which closes its windows
+  and unloads libEGL and the dispatch library with them; the renderer still counted itself as there (`GOpenGLRHI`).
+- On GLX the library stays loaded and the call does nothing, so an X11 run always ended with 0.
+- The client now stops the rendering thread and tells the renderer (`GRHIWindowSystemClosing`) before it ends SDL's
+  video: every resource already leaves OpenGL alone once `GOpenGLRHI` is gone. The renderer itself is not deleted, as in
+  Epic's engine, where nothing calls `RHIExit`.

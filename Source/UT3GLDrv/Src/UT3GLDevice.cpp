@@ -104,6 +104,7 @@ extern Uint32 GSDL2WindowFlags;
 /** The rendering thread's hooks (RenderingThread.cpp). */
 extern void (*GRHIAcquireThreadOwnership)();
 extern void (*GRHIReleaseThreadOwnership)();
+extern void (*GRHIWindowSystemClosing)();
 
 FDynamicRHI* UT3GLCreateRHI()
 {
@@ -126,6 +127,13 @@ static void OpenGLReleaseThreadOwnership()
 	{
 		GOpenGLRHI->ReleaseThreadOwnership();
 	}
+}
+
+/** SDL is about to close its windows and to unload the OpenGL library: no resource has anything to delete there. */
+static void OpenGLWindowSystemClosing()
+{
+	OpenGLReleaseThreadOwnership();
+	GOpenGLRHI = NULL;
 }
 
 void OpenGLCheckError(const TCHAR* Where)
@@ -376,6 +384,7 @@ FOpenGLDynamicRHI::FOpenGLDynamicRHI(UBOOL bSimpleSession,INT SimpleLevel):
 
 	GRHIAcquireThreadOwnership = OpenGLAcquireThreadOwnership;
 	GRHIReleaseThreadOwnership = OpenGLReleaseThreadOwnership;
+	GRHIWindowSystemClosing = OpenGLWindowSystemClosing;
 
 	// The game's shaders as they are: Direct3D 9 shader model 3 bytecode, and Direct3D's pixel centres.
 	GRHIShaderPlatform = SP_PCD3D_SM3;
@@ -486,6 +495,7 @@ FOpenGLDynamicRHI::~FOpenGLDynamicRHI()
 
 	GRHIAcquireThreadOwnership = NULL;
 	GRHIReleaseThreadOwnership = NULL;
+	GRHIWindowSystemClosing = NULL;
 	GRHIFramesAreWaiting = NULL;
 	if( Context )
 	{

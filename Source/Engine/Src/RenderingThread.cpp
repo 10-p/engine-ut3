@@ -235,6 +235,12 @@ void RenderingThreadMain()
 void (*GRHIAcquireThreadOwnership)() = NULL;
 void (*GRHIReleaseThreadOwnership)() = NULL;
 
+/**
+ * Set by a renderer that draws through the window system's library: called when the client is about to close that
+ * library, with the rendering thread stopped. What is destroyed later (the globals' resources) must not use it.
+ */
+void (*GRHIWindowSystemClosing)() = NULL;
+
 /** The rendering thread runnable object. */
 class FRenderingThread : public FRunnable
 {
