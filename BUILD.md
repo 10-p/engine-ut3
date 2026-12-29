@@ -482,6 +482,23 @@ archive's `README.txt` is the packer's notes for its platform. The work folder's
 packs them from this checkout's `build-native`, `build-native-ed`, `build-native64`, `build-windows` and
 `build-windows64`, and `android` the APK of Gradle's `assembleRelease`.
 
+## CI
+
+`.github/workflows/build.yml` runs on every push and pull request, and on demand. It checks `release/release.json`;
+builds `native`, `native-ed` and `native64` (in an `ubuntu:26.04` container, whose Clang the releases are built with),
+`windows` and `windows64` (the same container, the Microsoft CRT and Windows SDK from xwin), the page's engine of
+`wasm-perf` (target `launch-UT3Page`) and the Android APK; checks each program's width, that the Windows programs
+import no C runtime DLL, that `meta.json` names the commit built and that the APK packages all three ABIs and is signed
+with the key the job made; and uploads each platform's release archive and the APK
+(`ut3-<version>-android-test.apk`, `assembleRelease` signed with that throwaway key: it cannot update an installed
+release) for 2 days. The web build uploads nothing: a page needs the cooked game folder. The version is `package.py
+version`'s. A push to `main` also replaces the rolling `latest` release with those files and the packer's notes. CI does
+not run the game, and it makes no versioned release.
+
+The Windows jobs run once the repository's Actions variable `XWIN_ACCEPT_LICENSE` is `1` (`gh variable set
+XWIN_ACCEPT_LICENSE --body 1`): xwin's own switch for accepting Microsoft's licence for the CRT and the SDK, which it
+downloads. Without it they are skipped, and so is the `latest` release.
+
 ## A/B against retail
 
 ```

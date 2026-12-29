@@ -1,0 +1,440 @@
+name: build
+
+# CI for the engine build matrix: on every push and pull request, and on demand, it builds every release platform
+# (Linux x86 with the editor, Linux x86_64, Windows x86 with the editor, Windows x86_64, Android) and the page's
+# engine, and checks the release data. Each release platform's job packs its build into the release's own archive with
+# the vendored packer (vendor/release/package.py, the game's data in release/release.json), named
+# <game>-<version>-<platform>, exactly as the versioned releases name theirs. The archives are workflow artifacts; the
+# newest build of main is also kept as the rolling "latest" release. The versioned releases are made outside CI.
+#
+# It does not run the game (a hosted runner has no GPU and no game files), and it cooks nothing (tools/cook.py needs an
+# installed game). No build reads a game file. The web job links the page's engine and uploads nothing: a page needs
+# the cooked game folder. Not built: windows-ref (the PhysX 2.7 comparison arm), wasm-ed (the editor's page), the debug
+# presets.
+#
+# The Windows jobs compile against the Microsoft CRT and the Windows SDK, which xwin downloads from Microsoft under
+# Microsoft's licence. They run once the repository's variable XWIN_ACCEPT_LICENSE is set to 1 (Settings, Actions,
+# Variables): xwin's own switch for accepting it. Without it they are skipped, and so is the "latest" release.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The version every archive of the run is named with: X.Y.Z on a release tag, else `git describe` from the newest
+  # release tag (1.2.0-14-g54485b0). The describe needs the tags: the whole history, blobless.
+  version:
+    name: version and release data
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      game: ${{ steps.v.outputs.game }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Version and game
+        id: v
+        run: |
+          set -euo pipefail
+          version=$(python3 vendor/release/package.py version)
+          game=$(python3 vendor/release/package.py game)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "game=$game" >> "$GITHUB_OUTPUT"
+          echo "$game $version"
+
+      - name: Check the release data
+        run: python3 vendor/release/package.py check
+
+  linux:
+    name: linux ${{ matrix.platform }}
+    needs: version
+    runs-on: ubuntu-24.04
+    # The distribution the releases are built on: its Clang is the compiler, and the editor's GTK 3 files come from its
+    # packages (cmake/deps/wx/gtk3-i386-sysroot.cmake).
+    container: ubuntu:26.04
+    # A container job defaults to `sh -e`, not bash, and dash has no `set -o pipefail`: pin bash.
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The 32-bit archive holds two programs: the game and the game with UnrealEd (Binaries/UT3Ed). `arch` is the
+          # apt package suffix, `class` the ELF class the programs must have.
+          - platform: linux-x86
+            presets: native native-ed
+            arch: ':i386'
+            extra: gcc-multilib g++-multilib pkgconf:i386 libgtk-3-0t64:i386 libpango1.0-dev:i386 libxxf86vm-dev:i386 libxtst6:i386 libsm-dev:i386
+            class: ELF32
+          - platform: linux-x86_64
+            presets: native64
+            arch: ''
+            extra: ''
+            class: ELF64
+    steps:
+      # The image is bare: even git has to be installed before checkout can use it; python3 runs the packer; make,
+      # patch, pkg-config and xz are for the libraries the build makes for itself (BUILD.md).
+      - name: Base tools
+        run: |
+          # Three tries, 30 s apart: a mirror in the middle of a sync fails an index fetch for a while.
+          for i in 1 2 3; do apt-get update && break; [ "$i" -lt 3 ] || exit 1; echo "apt-get update failed: again in 30 s"; sleep 30; done
+          apt-get install -y --no-install-recommends git ca-certificates cmake ninja-build make patch pkg-config \
+            xz-utils python3 clang lld llvm
+
+      - uses: actions/checkout@v7
+
+      - name: Install the libraries
+        run: |
+          [ -z "${{ matrix.arch }}" ] || dpkg --add-architecture i386
+          # Three tries, 30 s apart (see above).
+          for i in 1 2 3; do apt-get update && break; [ "$i" -lt 3 ] || exit 1; echo "apt-get update failed: again in 30 s"; sleep 30; done
+          a='${{ matrix.arch }}'
+          apt-get install -y --no-install-recommends g++ libsdl2-dev$a libopenal-dev$a libx11-dev$a ${{ matrix.extra }}
+
+      # FFmpeg's and dav1d's release archives (cmake/UT3Libav.cmake).
+      - name: Cache the source archives
+        uses: actions/cache@v6
+        with:
+          path: .downloads
+          key: downloads-linux-${{ hashFiles('cmake/UT3Libav.cmake') }}
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          for p in ${{ matrix.presets }}; do
+            echo "::group::$p"
+            cmake --preset "$p"
+            cmake --build --preset "$p"
+            echo "::endgroup::"
+            df -h . | tail -1
+          done
+
+      - name: The toolkit's log
+        if: failure()
+        run: tail -n 60 build-*/deps/wx-configure.log build-*/deps/wx-build.log 2>/dev/null || true
+
+      - name: Check the build
+        run: |
+          set -euo pipefail
+          for p in ${{ matrix.presets }}; do
+            exe=build-$p/Binaries/UT3
+            class=$(readelf -h "$exe" | sed -n 's/^ *Class: *//p')
+            echo "$exe: $class, $(stat -c%s "$exe") bytes"
+            readelf -d "$exe" | grep NEEDED
+            [ "$class" = "${{ matrix.class }}" ] || { echo "::error::$exe is $class, not ${{ matrix.class }}"; exit 1; }
+          done
+
+      - name: Pack the release archive
+        run: python3 vendor/release/package.py archive ${{ matrix.platform }} --version "${{ needs.version.outputs.version }}" --out out
+
+      # Retention: 2 days. The five archives of a run are some 300 MB, and full artifact storage fails
+      # `upload-artifact` and turns the run red. The newest build is kept in the "latest" release.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.version.outputs.game }}-${{ needs.version.outputs.version }}-${{ matrix.platform }}
+          path: out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  windows:
+    name: windows ${{ matrix.platform }} (clang-cl cross)
+    needs: version
+    if: vars.XWIN_ACCEPT_LICENSE != ''
+    runs-on: ubuntu-24.04
+    # As the linux job: the release's Clang (clang-cl, lld-link, llvm-lib).
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: windows
+            platform: windows-x86
+            format: pei-i386
+          - preset: windows64
+            platform: windows-x86_64
+            format: pei-x86-64
+    env:
+      UT3_XWIN: ${{ github.workspace }}/.xwin/splat
+      XWIN_VERSION: 0.10.0
+      XWIN_SHA256: d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88
+    steps:
+      - name: Base tools
+        run: |
+          # Three tries, 30 s apart: a mirror in the middle of a sync fails an index fetch for a while.
+          for i in 1 2 3; do apt-get update && break; [ "$i" -lt 3 ] || exit 1; echo "apt-get update failed: again in 30 s"; sleep 30; done
+          apt-get install -y --no-install-recommends git ca-certificates curl cmake ninja-build make patch pkg-config \
+            xz-utils python3 clang lld llvm
+
+      - uses: actions/checkout@v7
+
+      # The versions the releases are built with (BUILD.md): Visual C++ 14.44's CRT and Windows SDK 10.0.26100.
+      - name: Cache the Microsoft CRT and Windows SDK
+        id: xwin
+        uses: actions/cache@v6
+        with:
+          path: .xwin/splat
+          key: xwin-${{ env.XWIN_VERSION }}-14.44.17.14-10.0.26100
+
+      - name: Unpack the Microsoft CRT and Windows SDK
+        if: steps.xwin.outputs.cache-hit != 'true'
+        env:
+          XWIN_ACCEPT_LICENSE: ${{ vars.XWIN_ACCEPT_LICENSE }}
+        run: |
+          set -euo pipefail
+          mkdir -p .xwin/tool
+          curl -fsSL --retry 5 --retry-all-errors -o .xwin/xwin.tar.gz \
+            "https://github.com/Jake-Shadle/xwin/releases/download/$XWIN_VERSION/xwin-$XWIN_VERSION-x86_64-unknown-linux-musl.tar.gz"
+          echo "$XWIN_SHA256  .xwin/xwin.tar.gz" | sha256sum -c -
+          tar -xzf .xwin/xwin.tar.gz -C .xwin/tool --strip-components=1
+          .xwin/tool/xwin --http-retry 5 --cache-dir .xwin/cache --arch x86 --arch x86_64 \
+            --crt-version 14.44.17.14 --sdk-version 10.0.26100 splat --output "$UT3_XWIN"
+          rm -rf .xwin/cache
+
+      # FFmpeg's and dav1d's release archives and OpenAL Soft's Windows binaries.
+      - name: Cache the source archives
+        uses: actions/cache@v6
+        with:
+          path: .downloads
+          key: downloads-windows-${{ hashFiles('cmake/UT3Libav.cmake', 'cmake/UT3OpenALWindows.cmake') }}
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      # The exe is of the platform's width and carries its C and C++ runtime: a DLL of theirs among the imports would
+      # need a redistributable on the player's machine.
+      - name: Check the build
+        run: |
+          set -euo pipefail
+          exe=build-${{ matrix.preset }}/Binaries/UT3.exe
+          format=$(llvm-objdump -f "$exe" | sed -n 's/.*file format //p')
+          echo "$exe: $format, $(stat -c%s "$exe") bytes"
+          [ "$format" = "${{ matrix.format }}" ] || [ "pei-$format" = "${{ matrix.format }}" ] || { echo "::error::$exe is $format"; exit 1; }
+          imports=$(llvm-objdump -p "$exe" | sed -n 's/^ *DLL Name: //p' | sort -fu)
+          echo "$imports"
+          bad=$(echo "$imports" | grep -iE '^(vcruntime|msvcp|msvcr|ucrtbase|api-ms-win-crt)' || true)
+          [ -z "$bad" ] || { echo "::error::the exe imports the C runtime's DLLs: $bad"; exit 1; }
+          test -f build-${{ matrix.preset }}/Binaries/OpenAL32.dll
+
+      - name: Pack the release archive
+        run: python3 vendor/release/package.py archive ${{ matrix.platform }} --version "${{ needs.version.outputs.version }}" --out out
+
+      # Retention: 2 days (see the linux job).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.version.outputs.game }}-${{ needs.version.outputs.version }}-${{ matrix.platform }}
+          path: out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  web:
+    name: web (wasm-perf)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # emsdk must be on PATH before cmake configures; the preset's toolchain file reads $EMSDK. The version is the one
+      # the sibling engines' page builds name.
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 5.0.7
+          actions-cache-folder: emsdk-cache
+
+      # A fresh emsdk has an empty ports cache, and the SDL2 port's headers reach the sysroot only once the port is
+      # built; the engine is a threaded build.
+      - name: Build the SDL2 port into the emsdk sysroot
+        run: embuilder build sdl2 sdl2-mt
+
+      - name: Cache the source archives
+        uses: actions/cache@v6
+        with:
+          path: .downloads
+          key: downloads-web-${{ hashFiles('cmake/UT3Libav.cmake') }}
+
+      - name: Configure
+        run: cmake --preset wasm-perf
+
+      # The page's engine; the preset's other program, the commandlet host for Node, is a development tool.
+      - name: Build
+        run: cmake --build build-wasm-perf --target launch-UT3Page
+
+      # The descriptor the front end's build validates: the commit built, at the ABI version of vendor/glue/ue_abi.h.
+      - name: Check the artifact and its meta.json
+        run: |
+          set -euo pipefail
+          out=build-wasm-perf/web
+          ls -la "$out"
+          for f in SDLLaunch.js SDLLaunch.wasm meta.json; do
+            test -s "$out/$f" || { echo "::error::$out/$f is missing or empty"; exit 1; }
+          done
+          want=$(sed -n 's/^#define UE_ABI_VERSION[[:space:]]\+\([0-9]\+\).*/\1/p' vendor/glue/ue_abi.h)
+          got=$(python3 -c "import json;print(json.load(open('$out/meta.json'))['abiVersion'])")
+          echo "meta.json abiVersion=$got, ue_abi.h UE_ABI_VERSION=$want"
+          [ "$got" = "$want" ] || { echo "::error::meta.json abiVersion $got != UE_ABI_VERSION $want"; exit 1; }
+          sha=$(python3 -c "import json;print(json.load(open('$out/meta.json'))['provenance']['gitSha'])")
+          case "$GITHUB_SHA" in "$sha"*) ;; *) echo "::error::meta.json gitSha $sha is not the commit built"; exit 1;; esac
+
+  android:
+    name: android (release APK, test key)
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # JDK 17: the Gradle daemon's (Android/gradle/gradle-daemon-jvm.properties).
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # The command-line tools (sdkmanager) and platform-tools; the NDK and CMake come from the next step.
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      # The NDK version is app/build.gradle's ndkVersion, because AGP silently downloads its own on a mismatch. The
+      # project names no CMake version: local.properties, which CI writes for this runner's SDK, names the CMake to use.
+      - name: Install the NDK + CMake and point the build at this runner's SDK
+        run: |
+          # Three tries, 30 s apart: sdkmanager does not take up a broken download again.
+          for i in 1 2 3; do
+            sdkmanager --install "ndk;28.2.13676358" "cmake;4.1.2" >/dev/null && break
+            [ "$i" -lt 3 ] || exit 1; echo "sdkmanager failed: again in 30 s"; sleep 30
+          done
+          printf 'sdk.dir=%s\ncmake.dir=%s/cmake/4.1.2\n' "$ANDROID_HOME" "$ANDROID_HOME" > Android/local.properties
+
+      # The source trees app/build.gradle asks for (Android/README.md): SDL's Java classes and its C library come from
+      # one tree.
+      - name: Fetch SDL 2 and OpenAL Soft
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch release-2.32.10 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/SDL2"
+          git clone -q --depth 1 --branch ufront/web https://github.com/10-p/openal-soft-web.git "$RUNNER_TEMP/openal-soft"
+          echo "SDL2_SOURCE_DIR=$RUNNER_TEMP/SDL2" >> "$GITHUB_ENV"
+          echo "OPENALSOFT_SOURCE_DIR=$RUNNER_TEMP/openal-soft" >> "$GITHUB_ENV"
+
+      # The release variant, signed with a key made here and dropped with the runner (UE_ANDROID_SIGNING, as
+      # app/build.gradle reads it): a test APK that cannot update an installed release, which our release key
+      # signs outside CI.
+      - name: Make a throwaway signing key
+        run: |
+          set -euo pipefail
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass "$pw" -keypass "$pw" -alias test \
+            -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Test build" >/dev/null
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=test\nkeyPassword=%s\n' "$RUNNER_TEMP/test.jks" "$pw" "$pw" \
+            > "$RUNNER_TEMP/test-signing.properties"
+          echo "UE_ANDROID_SIGNING=$RUNNER_TEMP/test-signing.properties" >> "$GITHUB_ENV"
+
+      # Maven Central answers 429 when the runners' shared addresses ask too often: Gradle tries eight times over two
+      # minutes (its default: three times over three seconds).
+      - name: Build the APK
+        run: >-
+          ./gradlew :app:assembleRelease --console=plain -PnativeJobs=$(nproc)
+          -Dorg.gradle.internal.repository.max.tentatives=8
+        working-directory: Android
+
+      # All three ABIs must be in there. A silent drop to one ABI is the failure mode worth catching: the APK still
+      # installs, and only fails on the device you did not test. The signature must be the test key's, not the debug
+      # key's.
+      - name: Assert every ABI is packaged and the test key signs it
+        run: |
+          set -euo pipefail
+          df -h . | tail -1
+          apk=$(ls Android/app/build/outputs/apk/release/*.apk)
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            for lib in libUT3.so libSDL2.so libopenal.so libut3_android_bridge.so; do
+              unzip -l "$apk" | grep -q "lib/$abi/$lib" || { echo "::error::missing lib/$abi/$lib"; exit 1; }
+            done
+          done
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/certs.txt"
+          grep -q 'CN=Test build' "$RUNNER_TEMP/certs.txt" || { echo "::error::the APK is not signed with the test key"; exit 1; }
+
+      - name: Name the APK
+        run: python3 vendor/release/package.py archive android --version "${{ needs.version.outputs.version }}" --out out
+
+      # Retention: 2 days (see the linux job).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ needs.version.outputs.game }}-${{ needs.version.outputs.version }}-android-test
+          path: out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  # ---------------------------------------------------------------------------
+  # The rolling "latest" release: the newest build of main, kept until the next one replaces it. Artifact retention
+  # cannot express "keep the latest" (GitHub expires artifacts purely by age), and release assets do not expire.
+  #
+  # Delete-then-create: a rolling tag has to move, and `gh release edit --target` does not move a published release's
+  # tag; recreating it also drops assets that are no longer produced. The tag is absent for a few seconds.
+  #
+  # `permissions: contents: write` is required: the repository's default workflow token is read-only, and without it
+  # the final step fails with HTTP 403.
+  latest:
+    name: rolling "latest" release
+    needs: [version, linux, windows, web, android]
+    if: github.event_name == 'push' && github.ref_name == 'main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # This run's archives, each artifact in its own directory named after it.
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          pattern: ${{ needs.version.outputs.game }}-${{ needs.version.outputs.version }}-*
+
+      # Each artifact holds its one archive (or the APK), published as it is.
+      - name: Collect the release assets
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          mv artifacts/*/* out/
+          ls -la out/
+
+      - name: Publish (replacing the previous one)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          {
+            printf '%s\n' \
+              "The newest build of \`$GITHUB_REF_NAME\`, $VERSION, rebuilt and replaced on every push: a development build, not a release." \
+              "" \
+              "Commit: \`$GITHUB_SHA\`" \
+              "Built: $(date -u '+%Y-%m-%d %H:%M UTC')" \
+              "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+              "" \
+              "These assets do not expire. The per-push artifacts on the run page do, after 2 days." \
+              ""
+            python3 vendor/release/package.py notes --version "$VERSION" --glibc-from out/*.tar.gz
+          } > "$RUNNER_TEMP/notes.md"
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/* \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "latest — $(git log -1 --format=%s | cut -c1-72)" \
+            --notes-file "$RUNNER_TEMP/notes.md"
