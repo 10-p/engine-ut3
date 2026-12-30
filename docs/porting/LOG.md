@@ -9347,3 +9347,18 @@ turns in place about its middle.
 - The client now stops the rendering thread and tells the renderer (`GRHIWindowSystemClosing`) before it ends SDL's
   video: every resource already leaves OpenGL alone once `GOpenGLRHI` is gone. The renderer itself is not deleted, as in
   Epic's engine, where nothing calls `RHIExit`.
+
+## A portrait's programs and a browser that ends a slow question
+
+- Safari ended the page's context 15.0 s after a question of ours that waited: the log's last lines were `linked ahead, was
+  waited for at its first draw (15005 ms; drawn 0.0 ms late)`, then link failures without a text. No time late means a
+  picture drawn once: a character's portrait, whose draws finish their programs at once (`GRHIDrawingOnce`).
+- `glGetProgramiv(GL_LINK_STATUS)` waits for the program, and a portrait's stands behind all that the level linked ahead a
+  few seconds before. The load's own round trips (`PaceAheadLinks`) had come back at once, so the browser had taken the
+  commands and was compiling them on threads of its own.
+- Such a picture now asks for `GL_COMPLETION_STATUS_KHR` until the program is complete (`WaitForLink`), which is answered at
+  once, and only then for the link's result. It waits as long as before, in short questions. Where the driver has no
+  such question nothing changes.
+- Reproduced with a page whose WebGL calls went through a model of that rule (20 s of links left when a portrait first asks,
+  a question unanswered for 15 s ends the context), DM-Deck with two bots: the same lines, down to the shader pair. With
+  the short questions the portrait waits the 20 s (17,105 questions) and the context stays.
