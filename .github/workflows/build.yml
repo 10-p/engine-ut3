@@ -13,7 +13,7 @@ name: build
 # presets.
 #
 # The Windows jobs compile against the Microsoft CRT and the Windows SDK, which xwin downloads from Microsoft under
-# Microsoft's licence. They run once the repository's variable XWIN_ACCEPT_LICENSE is set to 1 (Settings, Actions,
+# Microsoft's licence. They run once the repository's variable XWIN_ACCEPT_LICENSE is set to true (Settings, Actions,
 # Variables): xwin's own switch for accepting it. Without it they are skipped, and so is the "latest" release.
 
 on:
@@ -149,7 +149,7 @@ jobs:
   windows:
     name: windows ${{ matrix.platform }} (clang-cl cross)
     needs: version
-    if: vars.XWIN_ACCEPT_LICENSE != ''
+    if: vars.XWIN_ACCEPT_LICENSE == 'true'
     runs-on: ubuntu-24.04
     # As the linux job: the release's Clang (clang-cl, lld-link, llvm-lib).
     container: ubuntu:26.04

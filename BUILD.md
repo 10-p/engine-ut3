@@ -495,8 +495,8 @@ release) for 2 days. The web build uploads nothing: a page needs the cooked game
 version`'s. A push to `main` also replaces the rolling `latest` release with those files and the packer's notes. CI does
 not run the game, and it makes no versioned release.
 
-The Windows jobs run once the repository's Actions variable `XWIN_ACCEPT_LICENSE` is `1` (`gh variable set
-XWIN_ACCEPT_LICENSE --body 1`): xwin's own switch for accepting Microsoft's licence for the CRT and the SDK, which it
+The Windows jobs run once the repository's Actions variable `XWIN_ACCEPT_LICENSE` is `true` (`gh variable set
+XWIN_ACCEPT_LICENSE --body true`): xwin's own switch for accepting Microsoft's licence for the CRT and the SDK, which it
 downloads. Without it they are skipped, and so is the `latest` release.
 
 ## A/B against retail
