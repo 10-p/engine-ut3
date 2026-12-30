@@ -463,6 +463,7 @@ UBOOL FSimpleGLDynamicRHI::SimpleLinkReady(FSimpleLink* Link)
 		return FALSE;
 	}
 	// (the driver cannot tell without waiting, or the picture is drawn once: finished now)
+	WaitForLink(Link->PendingProgram);
 	FinishSubstituteLink(Link);
 	return Link->Program != 0;
 }

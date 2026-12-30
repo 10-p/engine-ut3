@@ -9,6 +9,9 @@
 #include "SDL_syswm.h"
 #endif
 
+/** The renderer's hook (RenderingThread.cpp). */
+extern void (*GRHIWindowSystemClosing)();
+
 /** The system's handle of an SDL window, for a renderer that needs one (Direct3D). */
 static void* SDL2GetNativeWindowHandle( void* Window )
 {
@@ -398,6 +401,12 @@ void USDL2Client::FinishDestroy()
 
 		ExitTouchPad();
 		ExitPads();
+		// (SDL unloads the graphics library it loaded: the renderer lets go of it first)
+		StopRenderingThread();
+		if( GRHIWindowSystemClosing )
+		{
+			GRHIWindowSystemClosing();
+		}
 		SDL_QuitSubSystem(SDL_INIT_VIDEO);
 
 		debugf( NAME_Exit, TEXT("SDL client shut down") );

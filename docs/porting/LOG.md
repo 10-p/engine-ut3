@@ -9336,3 +9336,29 @@ turns in place about its middle.
   is 3.0 units from 2.7.3, 8.7 before.
 - Sixteen ragdolls falling: the joints' part of a step 0.3 ms before, 0.02 now, the solver's as before (0.6).
 - No package of the game (1,212 read) sets a velocity drive or a slerp drive on a joint: those laws are for mods.
+
+## The end of a run on EGL
+
+- With SDL on EGL (Wayland, the offscreen driver) a run ended in a SIGSEGV after the log had closed. Under gdb the stack is
+  ours: `exit()` runs `~TGlobalResource<FMaterialTileVertexBuffer>`, whose buffer calls `glDeleteBuffers` through a pointer
+  into a library that is no longer mapped. `USDL2Client::FinishDestroy` had ended SDL's video, which closes its windows
+  and unloads libEGL and the dispatch library with them; the renderer still counted itself as there (`GOpenGLRHI`).
+- On GLX the library stays loaded and the call does nothing, so an X11 run always ended with 0.
+- The client now stops the rendering thread and tells the renderer (`GRHIWindowSystemClosing`) before it ends SDL's
+  video: every resource already leaves OpenGL alone once `GOpenGLRHI` is gone. The renderer itself is not deleted, as in
+  Epic's engine, where nothing calls `RHIExit`.
+
+## A portrait's programs and a browser that ends a slow question
+
+- Safari ended the page's context 15.0 s after a question of ours that waited: the log's last lines were `linked ahead, was
+  waited for at its first draw (15005 ms; drawn 0.0 ms late)`, then link failures without a text. No time late means a
+  picture drawn once: a character's portrait, whose draws finish their programs at once (`GRHIDrawingOnce`).
+- `glGetProgramiv(GL_LINK_STATUS)` waits for the program, and a portrait's stands behind all that the level linked ahead a
+  few seconds before. The load's own round trips (`PaceAheadLinks`) had come back at once, so the browser had taken the
+  commands and was compiling them on threads of its own.
+- Such a picture now asks for `GL_COMPLETION_STATUS_KHR` until the program is complete (`WaitForLink`), which is answered at
+  once, and only then for the link's result. It waits as long as before, in short questions. Where the driver has no
+  such question nothing changes.
+- Reproduced with a page whose WebGL calls went through a model of that rule (20 s of links left when a portrait first asks,
+  a question unanswered for 15 s ends the context), DM-Deck with two bots: the same lines, down to the shader pair. With
+  the short questions the portrait waits the 20 s (17,105 questions) and the context stays.

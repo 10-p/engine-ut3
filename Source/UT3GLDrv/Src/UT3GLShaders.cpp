@@ -544,6 +544,27 @@ void FOpenGLDynamicRHI::FinishWantedPrograms()
 	}
 }
 
+void FOpenGLDynamicRHI::WaitForLink(GLuint Object)
+{
+	if( !bParallelShaderCompile )
+	{
+		return;
+	}
+	// A program just asked for stands behind all that a level linked ahead of it, and a browser may end the context
+	// when one question stays unanswered (Safari: 15 s). After a minute the caller's own question waits.
+	const DOUBLE StartTime = appSeconds();
+	while( appSeconds() - StartTime < 60.0 )
+	{
+		GLint bComplete = 0;
+		GL.GetProgramiv(Object,0x91B1 /*GL_COMPLETION_STATUS_KHR*/,&bComplete);
+		if( bComplete )
+		{
+			return;
+		}
+		appSleep(0.001f);
+	}
+}
+
 void FOpenGLDynamicRHI::ReadProgramSettings()
 {
 	// the defaults, as a run with none of the keys has them
@@ -710,6 +731,12 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		bWasAskedByDraw = Program->bPendingFromDraw;
 		WantedTime = Program->PendingWantedTime;
 		QuestionSeconds = Program->PendingWaitSeconds;
+		if( !Program->bPendingComplete )
+		{
+			const DOUBLE WaitTime = appSeconds();
+			WaitForLink(Object);
+			QuestionSeconds += appSeconds() - WaitTime;
+		}
 		if( Program->bPendingWanted )
 		{
 			WantedPrograms.RemoveItem(Program);
@@ -771,11 +798,12 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 		// the picture is drawn once (IsDrawnOnce); where it cannot say, so does one met once the frame has
 		// taken its new programs, finished by its draw in a later frame.
 		const UBOOL bDrawLater = !bAhead && !IsDrawnOnce() && (bParallelShaderCompile || NewProgramsHeldBack());
+		const UBOOL bWaitForShaders = !bAhead && !bParallelShaderCompile && !bDrawLater;
 		if( !PixelShader->Shader )
 		{
-			PixelShader->Shader = CompileShader(PixelShader,0,!bAhead && !bDrawLater);
+			PixelShader->Shader = CompileShader(PixelShader,0,bWaitForShaders);
 		}
-		VertexObject = CompileShader(VertexShader,PixelShader->Translation.VaryingMask,!bAhead && !bDrawLater);
+		VertexObject = CompileShader(VertexShader,PixelShader->Translation.VaryingMask,bWaitForShaders);
 		if( PixelShader->Shader && VertexObject )
 		{
 			Object = GL.CreateProgram();
@@ -817,6 +845,7 @@ FOpenGLProgram* FOpenGLDynamicRHI::FindOrLinkProgram(FOpenGLShaderBase* VertexSh
 				ProgramCompileSeconds += appSeconds() - StartTime;
 				return Program;
 			}
+			WaitForLink(Object);
 		}
 	}
 

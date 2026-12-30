@@ -1125,6 +1125,8 @@ protected:
 	void DeleteDeadPrograms();
 	/** At the start of a frame's drawing: one question about a wanted program, which is finished there if complete. */
 	void FinishWantedPrograms();
+	/** Before a question that waits for a program: waits in short questions, where the driver can be asked. */
+	void WaitForLink(GLuint Object);
 	/** In a page: programs linked ahead since the last frame or since the browser caught up, and how many it may lag. */
 	INT AheadLinksBehind;
 	INT AheadLinksAllowedBehind;
