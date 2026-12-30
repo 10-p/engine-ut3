@@ -281,7 +281,9 @@ hashes of their Direct3D bytecode; it works with any driver, grows as the game i
 list are linked while a level loads; the log's last lines say how many programs a run compiled, loaded and linked
 ahead of use, and the longest stall at a first draw. In a page, past one batch of links between two frames, the
 browser's GPU thread finishes each batch before the next is sent (the line counts those waits): the page keeps
-drawing while a level loads. Where the driver cannot say whether a program is ready (no
+drawing while a level loads. A context the browser ends meanwhile is logged there, with how far the load was
+(`OpenGL: the context was lost by <s> s after the load's first shader pair, at pair <n>`): the page itself hears of it only once
+the load is over. Where the driver cannot say whether a program is ready (no
 `KHR_parallel_shader_compile`), a level's first frame finishes every program it draws with; two keys of
 `[ufront.OpenGL]` in the engine ini, read when the renderer starts, can spread that over frames
 (`-ini:Engine:[ufront.OpenGL]:NewProgramsPerFrame=8` for one run). `NewProgramsPerFrame` (default 10000: no limit) is

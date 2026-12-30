@@ -656,16 +656,35 @@ void FOpenGLDynamicRHI::PaceAheadLinks()
 	{
 		AheadBatchStartTime = Now;
 	}
+	if( AheadLoadFrame != NumEndedFrames )
+	{
+		AheadLoadFrame = NumEndedFrames;
+		AheadLoadStartTime = Now;
+		AheadLoadStartCount = NumProgramsLinkedAhead;
+	}
 	if( AheadLinksBehind++ < AheadLinksAllowedBehind )
 	{
 		return;
 	}
 	// (answered once the GPU thread has run everything before it)
-	const GLenum Error = GL.GetError();
+	const GLenum Status = GL.CheckFramebufferStatus(GL_FRAMEBUFFER);
 	const DOUBLE EndTime = appSeconds();
-	if( OPENGL_CHECKING && Error != GL_NO_ERROR )
+	OpenGLCheckError(TEXT("linking ahead"));
+	// (while this thread keeps the page waiting, that answer is the only word of a context the browser has ended)
+	if( Status != GL_FRAMEBUFFER_COMPLETE && !bContextLossNoted )
 	{
-		debugf(NAME_Warning,TEXT("OpenGL error 0x%04x at linking ahead"),Error);
+		GLint DrawFramebuffer = 0, ReadFramebuffer = 0;
+		GL.GetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&DrawFramebuffer);
+		GL.GetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&ReadFramebuffer);
+		GL.BindFramebuffer(GL_FRAMEBUFFER,0);
+		if( GL.CheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE )
+		{
+			bContextLossNoted = TRUE;
+			debugf(NAME_Warning,TEXT("OpenGL: the context was lost by %.1f s after the load's first shader pair, at pair %i"),
+				EndTime - AheadLoadStartTime,NumProgramsLinkedAhead - AheadLoadStartCount);
+		}
+		GL.BindFramebuffer(GL_DRAW_FRAMEBUFFER,DrawFramebuffer);
+		GL.BindFramebuffer(GL_READ_FRAMEBUFFER,ReadFramebuffer);
 	}
 	AheadLinkWaitSeconds += EndTime - Now;
 	NumAheadLinkWaits++;

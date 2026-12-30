@@ -1131,6 +1131,12 @@ protected:
 	INT AheadLinksBehind;
 	INT AheadLinksAllowedBehind;
 	DOUBLE AheadBatchStartTime;
+	/** The frame after which the present run of links began, when, and how many there had been; whether a context the
+	 *  browser ended meanwhile was logged. */
+	UINT AheadLoadFrame;
+	DOUBLE AheadLoadStartTime;
+	INT AheadLoadStartCount;
+	UBOOL bContextLossNoted;
 	DOUBLE AheadLinkWaitSeconds;
 	INT NumAheadLinkWaits;
 	/** Before a program is linked ahead: lets the browser's GPU thread catch up when a batch of them is behind (a load). */
